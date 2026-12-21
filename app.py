@@ -25,6 +25,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel
 
+from alis import AlisListesi, excel_oku, kod_normal, son_fiyatlar
 from depo import Depo
 
 TZ = ZoneInfo("Europe/Istanbul")
@@ -57,10 +58,11 @@ def giris_kontrol(cred: HTTPBasicCredentials = Depends(security)):
 class Ayar:
     """Sunucuda kayıtlı ayarlar + ürün maliyetleri (hesap sırasında kullanılır)."""
 
-    def __init__(self, ayar: dict, urunler: list[dict], bas: date, bit: date):
+    def __init__(self, ayar: dict, urunler: list[dict], bas: date, bit: date, alis: list[dict] | None = None):
         self.__dict__.update(ayar)
         self.baslangic, self.bitis = bas, bit
         self.urun = {u["kod"]: u for u in urunler}
+        self.alis = AlisListesi(alis or [])
 
     def urun_bul(self, *kodlar):
         for k in kodlar:
@@ -73,16 +75,31 @@ def kucuk(s: str) -> str:
     return (s or "").replace("I", "ı").replace("İ", "i").lower()
 
 
-def maliyet_bul(ayar: Ayar, ad, *kodlar) -> tuple[float, str]:
-    """Önce ürüne özel maliyet, sonra kelime kuralı, en son varsayılan. 2. değer: urun | kural | yok."""
+def alis_maliyeti(ayar: Ayar, u: dict | None, *kodlar, beden=None):
+    """Alış fiyatı listesinden (Excel) maliyet: (fiyat, not, tür) ya da None."""
+    if not ayar.alis.modeller:
+        return None
+    adaylar = [(u or {}).get("model_kodu"), *kodlar]
+    model = ayar.alis.model_bul(*adaylar)
+    if not model:
+        return None
+    return ayar.alis.fiyat(model, beden or (u or {}).get("beden"))
+
+
+def maliyet_bul(ayar: Ayar, ad, *kodlar, beden=None) -> tuple[float, str, str]:
+    """Sıra: ürüne elle girilen maliyet > alış fiyatı listesi > kelime kuralı > varsayılan.
+    Dönüş: (birim maliyet, kaynak, not). Kaynak: urun | alis | alis~ | kural | yok."""
     u = ayar.urun_bul(*kodlar)
     if u and u.get("maliyet") is not None:
-        return float(u["maliyet"]), "urun"
+        return float(u["maliyet"]), "urun", "Elle girilen maliyet"
+    a = alis_maliyeti(ayar, u, *kodlar, beden=beden)
+    if a:
+        return a[0], "alis" if a[2] == "tam" else "alis~", a[1]
     birlesik = kucuk(" ".join(str(m or "") for m in (ad, *kodlar)))
     for k in ayar.kurallar:
         if k.get("anahtar") and kucuk(k["anahtar"]) in birlesik:
-            return float(k.get("maliyet") or 0), "kural"
-    return float(ayar.varsayilan_maliyet or 0), "yok"
+            return float(k.get("maliyet") or 0), "kural", f"Kelime kuralı: {k['anahtar']}"
+    return float(ayar.varsayilan_maliyet or 0), "yok", "Maliyet bulunamadı"
 
 
 def gun_araliklari(bas: date, bit: date, gun: int):
@@ -128,7 +145,8 @@ def satir(**k):
         "maliyet": round(k["maliyet"], 2), "komisyon": round(k["komisyon"], 2), "kargo": round(k["kargo"], 2),
         "hizmet": round(k.get("hizmet", 0), 2), "stopaj": round(stopaj, 2), "kar": round(kar, 2),
         "marj": round(kar / brut * 100, 1) if brut else 0,
-        "maliyet_kaynagi": k.get("maliyet_kaynagi", "yok"),
+        "maliyet_kaynagi": k.get("maliyet_kaynagi", "yok"), "maliyet_not": k.get("maliyet_not", ""),
+        "model_kodu": k.get("model_kodu") or "", "beden": k.get("beden") or "",
         "maliyet_eslesti": k.get("maliyet_kaynagi", "yok") != "yok",
         "komisyon_tahmini": k.get("komisyon_tahmini", False),
     }
@@ -237,6 +255,7 @@ def trendyol_hesapla(siparisler, finans, a: Ayar):
         for i, ln in enumerate(p.get("lines", [])):
             adet = int(ln.get("quantity") or 1)
             ad, barkod, sku = ln.get("productName", ""), ln.get("barcode"), ln.get("merchantSku")
+            beden = ln.get("productSize") or None
             ilk = ilk_paket and i == 0
             if iade:
                 # Ürün geri döner (maliyet yok), komisyon iade edilir; gidiş + dönüş kargosu zarar olarak kalır.
@@ -244,7 +263,7 @@ def trendyol_hesapla(siparisler, finans, a: Ayar):
                                       brut=0, net=0, maliyet=0, komisyon=0,
                                       kargo=(a.trendyol_kargo + a.iade_kargo) if ilk else 0,
                                       hizmet=a.trendyol_hizmet_bedeli if ilk else 0,
-                                      durum=durum, iade=True, maliyet_kaynagi="iade"))
+                                      durum=durum, iade=True, maliyet_kaynagi="iade", model_kodu=sku, beden=beden))
                 continue
             birim = float(al(ln, "price", varsayilan=0) or 0)
             if not birim:
@@ -252,7 +271,7 @@ def trendyol_hesapla(siparisler, finans, a: Ayar):
             brut = birim * adet
             kdv = float(al(ln, "vatBaseAmount", varsayilan=a.satis_kdv_orani))
             net = brut / (1 + kdv / 100)
-            mal_birim, mk = maliyet_bul(a, ad, barkod, sku)
+            mal_birim, mk, mnot = maliyet_bul(a, ad, barkod, sku, beden=beden)
             kom = komisyon.get((no, str(barkod)))
             kom_tahmini = kom is None
             if kom is None:
@@ -264,7 +283,8 @@ def trendyol_hesapla(siparisler, finans, a: Ayar):
                                   kargo=a.trendyol_kargo if ilk else 0,
                                   hizmet=a.trendyol_hizmet_bedeli if ilk else 0,
                                   stopaj=net * a.stopaj_orani / 100, stopaj_dus=a.stopaj_kardan_dus,
-                                  durum=durum, maliyet_kaynagi=mk, komisyon_tahmini=kom_tahmini))
+                                  durum=durum, maliyet_kaynagi=mk, maliyet_not=mnot, komisyon_tahmini=kom_tahmini,
+                                  model_kodu=sku, beden=beden))
     return satirlar
 
 
@@ -346,13 +366,15 @@ def ticimax_hesapla(siparisler, a: Ayar):
             else:
                 brut = tutar * adet
                 net = brut / (1 + kdv_orani / 100)
-            mal_birim, mk = maliyet_bul(a, ad, kod, u.get("Barkod"), u.get("StokKodu"))
+            beden = al(u, "Beden", "VaryasyonDeger", "Varyasyon")
+            mal_birim, mk, mnot = maliyet_bul(a, ad, kod, u.get("Barkod"), u.get("StokKodu"), beden=beden)
             satirlar.append(satir(kaynak="monereal.com", no=no, tarih=tarih, ad=ad, kod=kod, adet=adet,
                                   brut=brut, net=net, maliyet=mal_birim * adet,
                                   komisyon=brut * a.site_odeme_komisyonu / 100,
                                   kargo=a.site_kargo if i == 0 else 0,
                                   stopaj=(net * a.stopaj_orani / 100) if a.site_stopaj else 0,
-                                  stopaj_dus=a.stopaj_kardan_dus, maliyet_kaynagi=mk,
+                                  stopaj_dus=a.stopaj_kardan_dus, maliyet_kaynagi=mk, maliyet_not=mnot,
+                                  model_kodu=u.get("StokKodu"), beden=beden,
                                   komisyon_tahmini=a.site_odeme_komisyonu > 0))
     return satirlar
 
@@ -384,9 +406,9 @@ async def hesapla(istek: HesapIstegi, _=Depends(giris_kontrol)):
     aralik_kontrol(istek.baslangic, istek.bitis)
     if istek.yenile:
         _onbellek.clear()
-    ayar_d, urunler, giderler = await anyio.to_thread.run_sync(
-        lambda: (depo.ayar_al(), depo.urunler(), depo.giderler(istek.baslangic, istek.bitis)))
-    a = Ayar(ayar_d, urunler, istek.baslangic, istek.bitis)
+    ayar_d, urunler, giderler, alis = await anyio.to_thread.run_sync(
+        lambda: (depo.ayar_al(), depo.urunler(), depo.giderler(istek.baslangic, istek.bitis), depo.alis_fiyatlari()))
+    a = Ayar(ayar_d, urunler, istek.baslangic, istek.bitis, alis)
     satirlar, hatalar = [], []
     if "trendyol" in istek.kaynaklar:
         try:
@@ -405,7 +427,8 @@ async def hesapla(istek: HesapIstegi, _=Depends(giris_kontrol)):
         except Exception as e:  # SOAP hataları
             hatalar.append(f"monereal.com: {type(e).__name__}: {str(e)[:300]}")
     satirlar.sort(key=lambda r: r["tarih"], reverse=True)
-    yeni = [{"kod": r["kod"], "ad": r["urun"], "kaynak": r["kaynak"]} for r in satirlar if r["kod"]]
+    yeni = [{"kod": r["kod"], "ad": r["urun"], "kaynak": r["kaynak"], "model_kodu": r["model_kodu"],
+             "beden": r["beden"]} for r in satirlar if r["kod"]]
     if yeni:
         try:
             await anyio.to_thread.run_sync(lambda: depo.urun_kaydet(yeni, sadece_yeni=True))
@@ -496,6 +519,8 @@ class UrunGirdi(BaseModel):
     maliyet: float | None = None
     satis_fiyati: float | None = None
     komisyon_orani: float | None = None
+    model_kodu: str | None = None
+    beden: str | None = None
 
 
 class GiderGirdi(BaseModel):
@@ -526,7 +551,60 @@ def ayarlar_kaydet(ayar: dict, _=Depends(giris_kontrol)):
 
 @app.get("/api/urunler")
 def urunler_al(_=Depends(giris_kontrol)):
-    return depo.urunler()
+    urunler = depo.urunler()
+    a = Ayar(depo.ayar_al(), urunler, date.today(), date.today(), depo.alis_fiyatlari())
+    for u in urunler:
+        r = alis_maliyeti(a, u, u["kod"])
+        u["alis_maliyet"], u["alis_not"], u["alis_tur"] = (r if r else (None, "", ""))
+    return urunler
+
+
+class AlisYukleme(BaseModel):
+    dosya_adi: str = ""
+    veri: str  # base64
+
+
+@app.post("/api/alis")
+def alis_yukle(y: AlisYukleme, _=Depends(giris_kontrol)):
+    """Alış fiyatı Excel'ini okur; her model + yaş aralığı için en son tarihli fiyatı kaydeder."""
+    try:
+        kayitlar, uyarilar = excel_oku(base64.b64decode(y.veri))
+    except Exception as e:
+        raise HTTPException(400, f"Excel okunamadı: {type(e).__name__}: {e}")
+    if not kayitlar:
+        raise HTTPException(400, "Dosyada alış satırı bulunamadı. Sayfalarda 'Model kodu ... Yaş ... Birim fiyatı' başlığı olmalı.")
+    son = son_fiyatlar(kayitlar)
+    meta = {"dosya": y.dosya_adi, "yuklenme": datetime.now(TZ).isoformat(timespec="minutes"),
+            "satir": len(kayitlar), "model": len({kod_normal(x["model"]) for x in son}), "fiyat": len(son),
+            "ilk_tarih": min(x["tarih"] for x in kayitlar), "son_tarih": max(x["tarih"] for x in kayitlar),
+            "uyarilar": uyarilar[:20]}
+    depo.alis_kaydet(son, meta)
+    _onbellek.clear()
+    return {**meta, **alis_ozet()}
+
+
+def alis_ozet():
+    """Ürün listesindeki kaç ürünün alış listesiyle eşleştiği."""
+    urunler, alis = depo.urunler(), depo.alis_fiyatlari()
+    a = Ayar(depo.ayar_al(), urunler, date.today(), date.today(), alis)
+    eslesen_model = {}
+    tam = yaklasik = 0
+    for u in urunler:
+        model = a.alis.model_bul(u.get("model_kodu"), u["kod"])
+        if model:
+            eslesen_model[model] = eslesen_model.get(model, 0) + 1
+            r = a.alis.fiyat(model, u.get("beden"))
+            if r and r[2] == "tam":
+                tam += 1
+            else:
+                yaklasik += 1
+    return {"urun_sayisi": len(urunler), "eslesen_urun": tam + yaklasik, "tam": tam, "yaklasik": yaklasik,
+            "eslesen_model": len(eslesen_model), "model_urun": eslesen_model}
+
+
+@app.get("/api/alis")
+def alis_al(_=Depends(giris_kontrol)):
+    return {"meta": depo.alis_meta(), "fiyatlar": depo.alis_fiyatlari(), **alis_ozet()}
 
 
 @app.put("/api/urunler")
@@ -556,8 +634,23 @@ async def trendyol_katalog(_=Depends(giris_kontrol)):
             page += 1
             if page >= d.get("totalPages", 0) or page > 100:
                 break
-    liste = [{"kod": u.get("barcode"), "ad": u.get("title"), "kaynak": "Trendyol",
-              "satis_fiyati": u.get("salePrice")} for u in urunler if u.get("barcode")]
+    def beden_bul(u):
+        for at in u.get("attributes") or []:
+            ad = kucuk(at.get("attributeName") or "")
+            if ad in ("yaş", "beden", "yaş grubu", "yas", "size"):
+                return at.get("attributeValue")
+        return u.get("size")
+    alis = AlisListesi(await anyio.to_thread.run_sync(depo.alis_fiyatlari))
+
+    def model_sec(u):
+        # Alış listesindeki model koduna uyan alanı tercih et (önce model kodu, sonra stok kodu)
+        for aday in (u.get("productMainId"), u.get("stockCode")):
+            if aday and alis.model_bul(aday):
+                return aday
+        return u.get("productMainId") or u.get("stockCode")
+    liste = [{"kod": u.get("barcode"), "ad": u.get("title"), "kaynak": "Trendyol", "satis_fiyati": u.get("salePrice"),
+              "model_kodu": model_sec(u), "beden": beden_bul(u)}
+             for u in urunler if u.get("barcode")]
     n = await anyio.to_thread.run_sync(lambda: depo.urun_kaydet(liste, sadece_bos_alanlar=True))
     return {"aktarilan": n}
 

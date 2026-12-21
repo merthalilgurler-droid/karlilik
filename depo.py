@@ -27,7 +27,7 @@ VARSAYILAN_AYAR = {
     "hakedis_gecikme_gun": 30,        # teslimden bu kadar gün sonra hakediş kaydı yoksa uyar
 }
 
-URUN_ALANLARI = ["kod", "ad", "kaynak", "maliyet", "satis_fiyati", "komisyon_orani"]
+URUN_ALANLARI = ["kod", "ad", "kaynak", "maliyet", "satis_fiyati", "komisyon_orani", "model_kodu", "beden"]
 
 
 def _sayi(v):
@@ -64,6 +64,11 @@ class Depo:
                 kod TEXT PRIMARY KEY, ad TEXT, kaynak TEXT,
                 maliyet DOUBLE PRECISION, satis_fiyati DOUBLE PRECISION, komisyon_orani DOUBLE PRECISION,
                 guncelleme TIMESTAMPTZ DEFAULT now())""")
+            c.execute("ALTER TABLE urunler ADD COLUMN IF NOT EXISTS model_kodu TEXT")
+            c.execute("ALTER TABLE urunler ADD COLUMN IF NOT EXISTS beden TEXT")
+            c.execute("""CREATE TABLE IF NOT EXISTS alis_fiyatlari (
+                model TEXT, ad TEXT, yas TEXT, yas_min INT, yas_max INT, fiyat DOUBLE PRECISION, tarih DATE,
+                PRIMARY KEY (model, yas))""")
 
     # ---------------- JSON yedek ----------------
     def _oku(self):
@@ -119,26 +124,34 @@ class Depo:
                 continue
             temiz.append({"kod": kod, "ad": (u.get("ad") or "").strip(), "kaynak": u.get("kaynak") or "",
                           "maliyet": _sayi(u.get("maliyet")), "satis_fiyati": _sayi(u.get("satis_fiyati")),
-                          "komisyon_orani": _sayi(u.get("komisyon_orani"))})
+                          "komisyon_orani": _sayi(u.get("komisyon_orani")),
+                          "model_kodu": (u.get("model_kodu") or "").strip() or None,
+                          "beden": (u.get("beden") or "").strip() or None})
         if not temiz:
             return 0
         if self.kalici:
             if sadece_yeni:
-                guncelle = "DO NOTHING"
+                guncelle = """DO UPDATE SET model_kodu = COALESCE(urunler.model_kodu, EXCLUDED.model_kodu),
+                    beden = COALESCE(urunler.beden, EXCLUDED.beden)"""
             elif sadece_bos_alanlar:
                 guncelle = """DO UPDATE SET
                     ad = COALESCE(NULLIF(urunler.ad, ''), EXCLUDED.ad),
                     satis_fiyati = COALESCE(EXCLUDED.satis_fiyati, urunler.satis_fiyati),
                     maliyet = COALESCE(urunler.maliyet, EXCLUDED.maliyet),
-                    komisyon_orani = COALESCE(urunler.komisyon_orani, EXCLUDED.komisyon_orani)"""
+                    komisyon_orani = COALESCE(urunler.komisyon_orani, EXCLUDED.komisyon_orani),
+                    model_kodu = COALESCE(EXCLUDED.model_kodu, urunler.model_kodu),
+                    beden = COALESCE(EXCLUDED.beden, urunler.beden)"""
             else:
                 guncelle = """DO UPDATE SET ad=EXCLUDED.ad, kaynak=EXCLUDED.kaynak, maliyet=EXCLUDED.maliyet,
-                    satis_fiyati=EXCLUDED.satis_fiyati, komisyon_orani=EXCLUDED.komisyon_orani, guncelleme=now()"""
+                    satis_fiyati=EXCLUDED.satis_fiyati, komisyon_orani=EXCLUDED.komisyon_orani,
+                    model_kodu=COALESCE(EXCLUDED.model_kodu, urunler.model_kodu),
+                    beden=COALESCE(EXCLUDED.beden, urunler.beden), guncelleme=now()"""
             with self._baglan() as c:
                 with c.cursor() as cur:
                     cur.executemany(
-                        f"""INSERT INTO urunler (kod, ad, kaynak, maliyet, satis_fiyati, komisyon_orani)
-                            VALUES (%(kod)s, %(ad)s, %(kaynak)s, %(maliyet)s, %(satis_fiyati)s, %(komisyon_orani)s)
+                        f"""INSERT INTO urunler (kod, ad, kaynak, maliyet, satis_fiyati, komisyon_orani, model_kodu, beden)
+                            VALUES (%(kod)s, %(ad)s, %(kaynak)s, %(maliyet)s, %(satis_fiyati)s, %(komisyon_orani)s,
+                                    %(model_kodu)s, %(beden)s)
                             ON CONFLICT (kod) {guncelle}""", temiz)
             return len(temiz)
         with self._kilit:
@@ -146,6 +159,8 @@ class Depo:
             for u in temiz:
                 eski = v["urunler"].get(u["kod"])
                 if eski and sadece_yeni:
+                    for a in ("model_kodu", "beden"):
+                        eski[a] = eski.get(a) or u[a]
                     continue
                 if eski and sadece_bos_alanlar:
                     eski["ad"] = eski.get("ad") or u["ad"]
@@ -154,7 +169,12 @@ class Depo:
                     for a in ("maliyet", "komisyon_orani"):
                         if eski.get(a) is None:
                             eski[a] = u[a]
+                    for a in ("model_kodu", "beden"):
+                        eski[a] = u[a] or eski.get(a)
                     continue
+                if eski:
+                    for a in ("model_kodu", "beden"):
+                        u[a] = u[a] or eski.get(a)
                 v["urunler"][u["kod"]] = u
             self._yaz(v)
         return len(temiz)
@@ -166,6 +186,41 @@ class Depo:
         else:
             with self._kilit:
                 v = self._oku(); v["urunler"].pop(kod, None); self._yaz(v)
+
+    # ---------------- Alış fiyatları (Excel'den) ----------------
+    ALIS_ALANLARI = ["model", "ad", "yas", "yas_min", "yas_max", "fiyat", "tarih"]
+
+    def alis_fiyatlari(self) -> list[dict]:
+        if self.kalici:
+            with self._baglan() as c:
+                rows = c.execute(f"SELECT {', '.join(self.ALIS_ALANLARI)} FROM alis_fiyatlari ORDER BY model, yas_min").fetchall()
+            return [{**dict(zip(self.ALIS_ALANLARI, r)), "tarih": r[6].isoformat() if r[6] else None} for r in rows]
+        return self._oku().get("alis", [])
+
+    def alis_kaydet(self, liste: list[dict], meta: dict):
+        """Listeyi tamamen değiştirir (her yüklemede Excel'in tamamı okunur)."""
+        temiz = [{k: x.get(k) for k in self.ALIS_ALANLARI} for x in liste]
+        if self.kalici:
+            from psycopg.types.json import Jsonb
+            with self._baglan() as c:
+                with c.transaction():
+                    c.execute("DELETE FROM alis_fiyatlari")
+                    with c.cursor() as cur:
+                        cur.executemany("""INSERT INTO alis_fiyatlari (model, ad, yas, yas_min, yas_max, fiyat, tarih)
+                            VALUES (%(model)s, %(ad)s, %(yas)s, %(yas_min)s, %(yas_max)s, %(fiyat)s, %(tarih)s)
+                            ON CONFLICT (model, yas) DO UPDATE SET fiyat=EXCLUDED.fiyat, tarih=EXCLUDED.tarih, ad=EXCLUDED.ad""", temiz)
+                    c.execute("""INSERT INTO ayarlar (anahtar, deger) VALUES ('alis_meta', %s)
+                                 ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger""", (Jsonb(meta),))
+        else:
+            with self._kilit:
+                v = self._oku(); v["alis"] = temiz; v["alis_meta"] = meta; self._yaz(v)
+
+    def alis_meta(self) -> dict:
+        if self.kalici:
+            with self._baglan() as c:
+                r = c.execute("SELECT deger FROM ayarlar WHERE anahtar='alis_meta'").fetchone()
+            return r[0] if r else {}
+        return self._oku().get("alis_meta", {})
 
     # ---------------- Giderler (reklam, ambalaj vb.) ----------------
     def giderler(self, bas=None, bit=None) -> list[dict]:
@@ -208,4 +263,5 @@ class Depo:
 
     def yedek(self) -> dict:
         return {"tarih": datetime.now().isoformat(timespec="seconds"),
-                "ayar": self.ayar_al(), "urunler": self.urunler(), "giderler": self.giderler()}
+                "ayar": self.ayar_al(), "urunler": self.urunler(), "giderler": self.giderler(),
+                "alis_fiyatlari": self.alis_fiyatlari(), "alis_meta": self.alis_meta()}

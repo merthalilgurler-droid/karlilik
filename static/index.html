@@ -12,6 +12,7 @@
     --negatif:#ec4647; --iyi:#1e7d3a; --uyari-bg:#fdf3e1; --uyari-cizgi:#ecd6a8; --hata-bg:#fbe9e6; --hata-cizgi:#efc3ba;
   }
   * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
   body { margin:0; font-family:-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--yazi); font-size:14px; }
   .duzen { display:grid; grid-template-columns:230px 1fr; min-height:100vh; }
   aside { background:var(--menu); color:var(--menu-yazi); padding:20px 12px; position:sticky; top:0; height:100vh; overflow-y:auto; }
@@ -249,14 +250,32 @@
           <div class="hesap-sonuc" id="h_sonuc"></div>
         </div>
         <div class="kart">
+          <div class="satir" style="justify-content:space-between;align-items:flex-start">
+            <div>
+              <h2>Alış fiyatı listesi</h2>
+              <p class="acik" style="margin:0">Sevkiyat Excel'ini yükle; her model ve yaş aralığı için en son tarihli birim fiyat maliyet olarak kullanılır. Yeni sevkiyat ekledikçe dosyanın tamamını tekrar yükle.</p>
+            </div>
+            <div class="satir">
+              <button id="alisYukleBtn" type="button" onclick="document.getElementById('alisDosya').click()">Excel yükle</button>
+              <input type="file" id="alisDosya" accept=".xlsx,.xlsm" hidden>
+              <button class="ikincil" id="alisGosterBtn" type="button" hidden>Fiyat listesini göster</button>
+            </div>
+          </div>
+          <div id="alisOzet" style="margin-top:12px"></div>
+          <div id="alisListeKap" hidden style="margin-top:12px">
+            <input type="search" id="alisAra" placeholder="Model kodu veya adı ara…" style="width:260px;margin-bottom:8px">
+            <div class="tablo-kap" style="max-height:420px"><table id="alisTablo"></table></div>
+          </div>
+        </div>
+        <div class="kart">
           <div class="satir" style="justify-content:space-between">
             <div>
               <h2>Ürün maliyetleri ve satış fiyatları</h2>
-              <p class="acik" style="margin:0">Maliyeti girilen ürün, kelime kuralından önce gelir. Turuncu çizgili satırların maliyeti henüz girilmedi.</p>
+              <p class="acik" style="margin:0">Maliyet sırası: elle girilen › alış fiyatı listesi › kelime kuralı. Maliyet kutusu boşsa gri yazı alış listesinden gelen fiyattır. Turuncu çizgili satırlarda hiç maliyet yok.</p>
             </div>
             <div class="satir">
               <input type="search" id="u_ara" placeholder="Ürün ara…" style="width:180px">
-              <select id="u_filtre"><option value="">Tümü</option><option value="bos">Maliyeti girilmemiş</option><option value="kritik">Kritik marjın altında</option><option value="zarar">Zarar eden</option></select>
+              <select id="u_filtre"><option value="">Tümü</option><option value="bos">Maliyeti olmayan</option><option value="yaklasik">Alış fiyatı yaklaşık</option><option value="kritik">Kritik marjın altında</option><option value="zarar">Zarar eden</option></select>
               <button class="ikincil" id="u_trendyol">Trendyol'dan ürünleri çek</button>
               <button class="ikincil" id="u_ekle">+ Ürün ekle</button>
             </div>
@@ -391,7 +410,7 @@ function sayfaAc(ad) {
   $("baslik").textContent = BASLIK[ad];
   $("tarihBar").style.visibility = ["urunler","ayarlar"].includes(ad) ? "hidden" : "visible";
   $("menu").classList.remove("acik");
-  if (ad === "urunler") urunleriYukle();
+  if (ad === "urunler") { urunleriYukle(); alisYukle(); }
   if (ad === "giderler") giderCiz();
   if (ad === "uyarilar") uyariCiz();
   if (ad === "siparisler") tabloCiz();
@@ -434,7 +453,7 @@ function hedefFiyat({maliyet, kom, kargo, hizmet = 0, kdv, stopaj = 0, hedef}) {
 }
 function urunParam(u) {
   const v = kanalVarsayilan(u.kaynak === "monereal.com" ? "monereal.com" : "Trendyol");
-  return {maliyet: u.maliyet ?? 0, kom: u.komisyon_orani ?? v.kom, kargo: v.kargo, hizmet: v.hizmet, stopaj: v.stopaj, kdv: AYAR.satis_kdv_orani};
+  return {maliyet: u.maliyet ?? u.alis_maliyet ?? 0, kom: u.komisyon_orani ?? v.kom, kargo: v.kargo, hizmet: v.hizmet, stopaj: v.stopaj, kdv: AYAR.satis_kdv_orani};
 }
 
 // ================= Veri =================
@@ -451,6 +470,8 @@ async function veriYukle(yenile = false) {
     VERI.hatalar.forEach(h => mesaj("mesajlar", h, "hata"));
     const tahmini = VERI.satirlar.filter(s => s.kaynak === "Trendyol" && s.komisyon_tahmini).length;
     if (tahmini && !AYAR.trendyol_komisyon_orani) mesaj("mesajlar", `${tahmini} Trendyol satırında hakediş kaydı henüz oluşmadı ve varsayılan komisyon oranı 0. Ayarlar'dan kategorinin komisyon oranını gir, yoksa bu satırların kârı olduğundan yüksek görünür.`);
+    const yaklasik = VERI.satirlar.filter(s => s.maliyet_kaynagi === "alis~").length;
+    if (yaklasik) mesaj("mesajlar", `${yaklasik} sipariş satırında ürünün yaş/beden bilgisi alış listesindeki yaş aralıklarıyla eşleşmedi; modelin son sevkiyattaki en yüksek fiyatı kullanıldı (≈ işaretli).`, "bilgi");
     if (!AYAR.trendyol_hizmet_bedeli && kaynaklar.includes("trendyol")) mesaj("mesajlar", "Trendyol platform hizmet bedeli 0 girilmiş. Trendyol faturandaki sipariş başı tutarı Ayarlar'a girersen kâr daha doğru çıkar.", "bilgi");
     tumunuCiz();
   } catch (e) { mesaj("mesajlar", "Hata: " + e.message, "hata"); }
@@ -608,6 +629,8 @@ function tabloCiz() {
       if (k === "kar") h = `<span class="${v<0?"neg":"poz"}">${h}</span>`;
       if (k === "komisyon" && s.komisyon_tahmini) h += `<span class="isaret" title="Tahmini oran">⚠</span>`;
       if (k === "maliyet" && s.maliyet_kaynagi === "yok") h += `<span class="isaret" title="Maliyet girilmemiş">⚠</span>`;
+      if (k === "maliyet" && s.maliyet_kaynagi === "alis~") h += `<span class="isaret" title="${kacis(s.maliyet_not)}">≈</span>`;
+      if (k === "maliyet" && s.maliyet_not) h = `<span title="${kacis(s.maliyet_not)}">${h}</span>`;
       return h;
     }
     if (k === "urun" && s.iade) return `<span class="rozet kirmizi">İade</span> ${kacis(v)}`;
@@ -631,7 +654,7 @@ document.querySelectorAll("#gorunumler button").forEach(b => b.onclick = () => {
 });
 $("s_ara").oninput = tabloCiz;
 $("csvBtn").onclick = () => {
-  const k = ["tarih","kaynak","siparis_no","durum","urun","kod","adet","satis_kdv_dahil","satis_kdv_haric","kdv","maliyet","komisyon","kargo","hizmet","stopaj","kar","marj"];
+  const k = ["tarih","kaynak","siparis_no","durum","urun","kod","model_kodu","beden","maliyet_not","adet","satis_kdv_dahil","satis_kdv_haric","kdv","maliyet","komisyon","kargo","hizmet","stopaj","kar","marj"];
   const sat = [k.join(";"), ...satislar().map(s => k.map(x => { const v = s[x]; return typeof v === "number" ? String(v).replace(".", ",") : `"${String(v ?? "").replace(/"/g,'""')}"`; }).join(";"))];
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["\ufeff" + sat.join("\n")], {type:"text/csv;charset=utf-8"}));
@@ -642,7 +665,7 @@ $("csvBtn").onclick = () => {
 function uyariVerisi() {
   const kritik = AYAR.kritik_marj ?? 10, hedef = AYAR.hedef_marj ?? 20;
   const siparis = satislar().filter(s => !s.iade && s.marj < kritik).sort((a,b) => a.marj - b.marj);
-  const urun = URUNLER.filter(u => u.maliyet != null && u.satis_fiyati).map(u => {
+  const urun = URUNLER.filter(u => (u.maliyet ?? u.alis_maliyet) != null && u.satis_fiyati).map(u => {
     const p = urunParam(u), r = karHesapla({...p, fiyat: u.satis_fiyati});
     return {u, r, oneri: hedefFiyat({...p, hedef})};
   }).filter(x => x.r.marj < hedef).sort((a,b) => a.r.marj - b.r.marj);
@@ -667,9 +690,9 @@ function uyariCiz() {
       <td>${tl(s.satis_kdv_dahil)}</td><td>${tl(s.maliyet)}</td><td>${tl(s.komisyon)}</td><td class="${s.kar<0?"neg":""}">${tl(s.kar)}</td>
       <td><span class="rozet ${s.marj<0?"kirmizi":"sari"}">${s.marj<0?"Zarar ":""}${yuzde(s.marj)}</span></td><td class="sol not" style="white-space:normal;min-width:200px">${neden.join(", ") || "—"}</td></tr>`;
     }).join("")}</tbody>`;
-  $("uyariUrun").innerHTML = !u.urun.length ? `<tr><td class="bos-durum">${URUNLER.some(x => x.satis_fiyati && x.maliyet != null) ? "Tüm ürünler hedef marjın üstünde 👍" : "Ürünlerin satış fiyatı ve maliyeti girilince burada kontrol edilir."}</td></tr>` :
+  $("uyariUrun").innerHTML = !u.urun.length ? `<tr><td class="bos-durum">${URUNLER.some(x => x.satis_fiyati && (x.maliyet ?? x.alis_maliyet) != null) ? "Tüm ürünler hedef marjın üstünde 👍" : "Ürünlerin satış fiyatı ve maliyeti girilince burada kontrol edilir."}</td></tr>` :
     `<thead><tr><th class="sol">Ürün</th><th class="sol">Kanal</th><th>Maliyet</th><th>Satış fiyatı</th><th>Kâr</th><th>Marj</th><th>%${u.hedef} için önerilen fiyat</th><th>Fark</th></tr></thead><tbody>${u.urun.map(({u: x, r, oneri}) => `
-      <tr><td class="sol urun" title="${kacis(x.ad)}">${kacis(x.ad || x.kod)}</td><td class="sol">${kacis(x.kaynak)}</td><td>${tl(x.maliyet)}</td><td>${tl(x.satis_fiyati)}</td>
+      <tr><td class="sol urun" title="${kacis(x.ad)}">${kacis(x.ad || x.kod)}</td><td class="sol">${kacis(x.kaynak)}</td><td>${tl(x.maliyet ?? x.alis_maliyet)}</td><td>${tl(x.satis_fiyati)}</td>
       <td class="${r.kar<0?"neg":""}">${tl(r.kar)}</td><td><span class="rozet ${r.marj<0?"kirmizi":r.marj<u.kritik?"sari":""}">${yuzde(r.marj)}</span></td>
       <td><b>${isFinite(oneri) ? tl(oneri) : "Mümkün değil"}</b></td><td>${isFinite(oneri) ? "+" + tl(oneri - x.satis_fiyati) : "—"}</td></tr>`).join("")}</tbody>`;
   $("uyariMaliyet").innerHTML = !u.maliyetsiz.length ? `<p class="not">Satılan tüm ürünlerin maliyeti girilmiş 👍</p>` :
@@ -786,18 +809,18 @@ function urunCiz() {
   const satirVeri = URUNLER.map(urunGuncel).filter(u => !ara || (u.ad + " " + u.kod).toLocaleLowerCase("tr").includes(ara)).map(u => {
     const p = urunParam(u);
     const r = u.satis_fiyati ? karHesapla({...p, fiyat: u.satis_fiyati}) : null;
-    return {u, p, r, hf: u.maliyet != null ? hedefFiyat({...p, hedef: AYAR.hedef_marj}) : NaN};
-  }).filter(x => !filtre || (filtre === "bos" ? x.u.maliyet == null : filtre === "zarar" ? x.r && x.r.kar < 0 : x.r && x.r.marj < AYAR.kritik_marj));
+    return {u, p, r, hf: (u.maliyet ?? u.alis_maliyet) != null ? hedefFiyat({...p, hedef: AYAR.hedef_marj}) : NaN};
+  }).filter(x => !filtre || (filtre === "bos" ? x.u.maliyet == null && x.u.alis_maliyet == null : filtre === "yaklasik" ? x.u.maliyet == null && x.u.alis_tur === "yaklasik" : filtre === "zarar" ? x.r && x.r.kar < 0 : x.r && x.r.marj < AYAR.kritik_marj));
   $("u_bos").hidden = URUNLER.length > 0;
   const d = (kod, alan) => DEGISEN.get(kod)?.[alan] !== undefined ? "degisti" : "";
   $("urunTablo").innerHTML = !URUNLER.length ? "" : `<thead><tr>
       <th class="sol">Ürün</th><th class="sol">Kanal</th><th>Maliyet</th><th>Satış fiyatı</th><th>Komisyon %</th>
       <th>Komisyon</th><th>Kargo + hizmet</th><th>KDV</th><th>Net kâr</th><th>Marj</th><th>%${AYAR.hedef_marj} marj fiyatı</th><th></th></tr></thead>
     <tbody>${satirVeri.map(({u, p, r, hf}) => `
-      <tr data-kod="${kacis(u.kod)}" class="${u.maliyet == null ? "bos" : ""}">
-        <td class="sol urun" title="${kacis(u.ad)} (${kacis(u.kod)})">${kacis(u.ad || "(adsız)")}<br><small class="not">${kacis(u.kod)}</small></td>
+      <tr data-kod="${kacis(u.kod)}" class="${u.maliyet == null && u.alis_maliyet == null ? "bos" : ""}">
+        <td class="sol urun" title="${kacis(u.ad)} (${kacis(u.kod)})">${kacis(u.ad || "(adsız)")}<br><small class="not">${kacis(u.kod)}${u.model_kodu ? " · " + kacis(u.model_kodu) : ""}${u.beden ? " · " + kacis(u.beden) : ""}</small></td>
         <td class="sol"><span class="rozet">${kacis(u.kaynak || "—")}</span></td>
-        <td><input type="number" step="0.01" data-alan="maliyet" value="${u.maliyet ?? ""}" placeholder="—" class="${d(u.kod,"maliyet")}"></td>
+        <td title="${kacis(u.maliyet == null && u.alis_not ? "Alış listesi: " + u.alis_not : "")}"><input type="number" step="0.01" data-alan="maliyet" value="${u.maliyet ?? ""}" placeholder="${u.alis_maliyet ?? "—"}" class="${d(u.kod,"maliyet")}">${u.maliyet == null && u.alis_maliyet != null ? `<br><small class="${u.alis_tur === "tam" ? "not" : "isaret"}">${u.alis_tur === "tam" ? "alış listesi" : "⚠ yaklaşık"}</small>` : ""}</td>
         <td><input type="number" step="0.01" data-alan="satis_fiyati" value="${u.satis_fiyati ?? ""}" placeholder="—" class="${d(u.kod,"satis_fiyati")}"></td>
         <td><input type="number" step="0.1" data-alan="komisyon_orani" value="${u.komisyon_orani ?? ""}" placeholder="${p.kom}" class="${d(u.kod,"komisyon_orani")}" style="width:70px"></td>
         <td>${r ? tl(r.komTutar) : "—"}</td><td>${tl(p.kargo + p.hizmet)}</td><td>${r ? tl(r.kdvTutar) : "—"}</td>
@@ -842,6 +865,55 @@ $("u_trendyol").onclick = async () => {
   finally { b.disabled = false; b.textContent = "Trendyol'dan ürünleri çek"; }
 };
 window.onbeforeunload = e => { if (DEGISEN.size) { e.preventDefault(); return ""; } };
+
+// ================= Alış fiyatı listesi =================
+let ALIS = null;
+async function alisYukle() {
+  try { ALIS = await api("/api/alis"); alisCiz(); } catch (e) { $("alisOzet").innerHTML = `<div class="uyari hata">${kacis(e.message)}</div>`; }
+}
+function alisCiz() {
+  const m = ALIS?.meta || {};
+  $("alisGosterBtn").hidden = !ALIS?.fiyatlar?.length;
+  if (!ALIS?.fiyatlar?.length) { $("alisOzet").innerHTML = `<p class="not">Henüz alış fiyatı listesi yüklenmedi.</p>`; return; }
+  const oran = ALIS.urun_sayisi ? ALIS.eslesen_urun / ALIS.urun_sayisi * 100 : 0;
+  $("alisOzet").innerHTML = `<div class="hesap-sonuc" style="margin-top:0">
+    <div><div class="etiket">Dosya</div><b>${kacis(m.dosya || "—")}</b><br><small class="not">${m.yuklenme ? new Date(m.yuklenme).toLocaleString("tr-TR") : ""}</small></div>
+    <div><div class="etiket">Sevkiyat dönemi</div><b>${m.ilk_tarih ? gunAdi(m.ilk_tarih) + " " + m.ilk_tarih.slice(0,4) : ""} – ${m.son_tarih ? gunAdi(m.son_tarih) + " " + m.son_tarih.slice(0,4) : ""}</b></div>
+    <div><div class="etiket">Model / fiyat</div><b>${m.model} model · ${m.fiyat} yaş aralığı</b><br><small class="not">${m.satir} satırdan</small></div>
+    <div><div class="etiket">Eşleşen ürün</div><b>${ALIS.eslesen_urun} / ${ALIS.urun_sayisi}</b> <span class="rozet ${oran < 50 ? "sari" : "yesil"}">${yuzde(oran)}</span><br><small class="not">${ALIS.tam} tam yaş eşleşmesi, ${ALIS.yaklasik} yaklaşık</small></div>
+  </div>${(m.uyarilar || []).length ? `<p class="not">Atlanan sayfalar: ${m.uyarilar.map(kacis).join("; ")}</p>` : ""}
+  ${ALIS.urun_sayisi && ALIS.eslesen_urun < ALIS.urun_sayisi ? `<p class="not">Eşleşmeyen ürünler için "Trendyol'dan ürünleri çek"e bas: Trendyol'daki model kodu ve beden bilgisi gelir, eşleşme artar. Yine eşleşmezse ürünün Trendyol'daki model kodu Excel'dekinden farklı yazılmış olabilir.</p>` : ""}`;
+  alisTabloCiz();
+}
+function alisTabloCiz() {
+  if ($("alisListeKap").hidden) return;
+  const ara = (typeof kodNormal === "function" ? kodNormal : x => x)($("alisAra").value);
+  const liste = ALIS.fiyatlar.filter(x => !ara || kodNormal(x.model + " " + x.ad).includes(ara));
+  const esles = ALIS.model_urun || {};
+  $("alisTablo").innerHTML = `<thead><tr><th class="sol">Model kodu</th><th class="sol">Model adı</th><th class="sol">Yaş</th><th>Birim fiyat</th><th class="sol">Son sevkiyat</th><th>Eşleşen ürün</th></tr></thead>
+    <tbody>${liste.slice(0, 1000).map(x => `<tr><td class="sol"><b>${kacis(x.model)}</b></td><td class="sol urun" title="${kacis(x.ad)}">${kacis(x.ad)}</td>
+      <td class="sol">${kacis(x.yas)}</td><td>${tl(x.fiyat)}</td><td class="sol">${new Date(x.tarih + "T12:00").toLocaleDateString("tr-TR")}</td>
+      <td>${esles[kodNormal(x.model)] ? `<span class="rozet yesil">${esles[kodNormal(x.model)]}</span>` : `<span class="not">—</span>`}</td></tr>`).join("")}</tbody>`;
+}
+function kodNormal(s) {
+  return String(s || "").replace(/[Çç]/g,"C").replace(/[Ğğ]/g,"G").replace(/[İIıi]/g,"I").replace(/[Öö]/g,"O").replace(/[Şş]/g,"S").replace(/[Üü]/g,"U")
+    .toUpperCase().trim().replace(/[\s_./]+/g,"-").replace(/-+/g,"-").replace(/^-|-$/g,"");
+}
+$("alisGosterBtn").onclick = () => { $("alisListeKap").hidden = !$("alisListeKap").hidden; $("alisGosterBtn").textContent = $("alisListeKap").hidden ? "Fiyat listesini göster" : "Fiyat listesini gizle"; alisTabloCiz(); };
+$("alisAra").oninput = alisTabloCiz;
+$("alisDosya").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const b = $("alisYukleBtn"); b.disabled = true; b.textContent = "Okunuyor…";
+  try {
+    const buf = new Uint8Array(await f.arrayBuffer()); let ikili = "";
+    for (let i = 0; i < buf.length; i += 0x8000) ikili += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    const r = await api("/api/alis", {method:"POST", body: JSON.stringify({dosya_adi: f.name, veri: btoa(ikili)})});
+    await alisYukle(); await urunleriYukle();
+    alert(`Alış listesi yüklendi: ${r.model} model, ${r.fiyat} yaş aralığı fiyatı (${r.satir} satırdan, en son tarihli fiyatlar alındı).\n${r.eslesen_urun} / ${r.urun_sayisi} ürün eşleşti.`);
+    if (VERI) veriYukle(true);
+  } catch (err) { alert("Yüklenemedi: " + err.message); }
+  finally { b.disabled = false; b.textContent = "Excel yükle"; e.target.value = ""; }
+};
 
 // ================= Ayarlar =================
 function ayarlariGoster() {

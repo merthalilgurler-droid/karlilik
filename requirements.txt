@@ -4,3 +4,4 @@ httpx>=0.28
 zeep>=4.3
 anyio>=4.0
 psycopg[binary]>=3.2.10
+openpyxl>=3.1
