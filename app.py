@@ -187,10 +187,12 @@ def trendyol_ayar():
     return sid, {"Authorization": f"Basic {token}", "User-Agent": f"{sid} - SelfIntegration"}
 
 
-async def trendyol_sayfali(client, url, params):
+async def trendyol_sayfali(client, url, params, size=200):
+    """Sayfalı Trendyol servislerini sonuna kadar okur. Sipariş servisi en fazla 200,
+    finans (settlements) servisi yalnızca 500 veya 1000 kabul eder."""
     sonuc, page = [], 0
     while True:
-        r = await client.get(url, params={**params, "page": page, "size": 200})
+        r = await client.get(url, params={**params, "page": page, "size": size})
         if r.status_code != 200:
             raise HTTPException(502, f"Trendyol hata {r.status_code}: {r.text[:300]}")
         data = r.json()
@@ -219,7 +221,7 @@ async def trendyol_siparisler(bas: date, bit: date):
             for s, e in gun_araliklari(bas, son, 15):
                 try:
                     for k in await trendyol_sayfali(c, f"{TRENDYOL_BASE}/finance/che/sellers/{sid}/settlements",
-                                                    {"transactionType": tip, "startDate": s, "endDate": e}):
+                                                    {"transactionType": tip, "startDate": s, "endDate": e}, size=1000):
                         k.setdefault("transactionType", tip)
                         finans.append(k)
                 except HTTPException as ex:
