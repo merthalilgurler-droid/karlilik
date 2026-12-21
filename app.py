@@ -147,6 +147,7 @@ def satir(**k):
         "marj": round(kar / brut * 100, 1) if brut else 0,
         "maliyet_kaynagi": k.get("maliyet_kaynagi", "yok"), "maliyet_not": k.get("maliyet_not", ""),
         "model_kodu": k.get("model_kodu") or "", "beden": k.get("beden") or "",
+        "yurtdisi": k.get("yurtdisi", False), "ulke": k.get("ulke") or "", "para_birimi": k.get("para_birimi") or "TRY",
         "maliyet_eslesti": k.get("maliyet_kaynagi", "yok") != "yok",
         "komisyon_tahmini": k.get("komisyon_tahmini", False),
     }
@@ -239,6 +240,17 @@ def komisyon_tablosu(finans):
     return t
 
 
+def yurtdisi_mi(p: dict) -> tuple[bool, str, str]:
+    """(yurt dışı mı, ülke kodu, para birimi). Mikro ihracatta Trendyol 'micro' alanını true gönderir."""
+    adres = p.get("shipmentAddress") or {}
+    ulke = (adres.get("countryCode") or "").upper()
+    if not ulke and adres.get("country") and kucuk(adres["country"]) not in ("türkiye", "turkiye", "turkey"):
+        ulke = adres["country"]
+    para = (p.get("currencyCode") or "TRY").upper()
+    yd = bool(p.get("micro")) or (ulke not in ("", "TR")) or para not in ("TRY", "TL")
+    return yd, ulke, para
+
+
 def trendyol_hesapla(siparisler, finans, a: Ayar):
     komisyon = komisyon_tablosu(finans)
     gorulen, satirlar = set(), []
@@ -252,6 +264,9 @@ def trendyol_hesapla(siparisler, finans, a: Ayar):
         ilk_paket = no not in gorulen
         gorulen.add(no)
         iade = durum in IADE_DURUMLARI
+        yd, ulke, para = yurtdisi_mi(p)
+        kargo_tutar = a.yurtdisi_kargo if yd else a.trendyol_kargo
+        ek = {"yurtdisi": yd, "ulke": ulke, "para_birimi": para}
         for i, ln in enumerate(p.get("lines", [])):
             adet = int(ln.get("quantity") or 1)
             ad, barkod, sku = ln.get("productName", ""), ln.get("barcode"), ln.get("merchantSku")
@@ -261,15 +276,16 @@ def trendyol_hesapla(siparisler, finans, a: Ayar):
                 # Ürün geri döner (maliyet yok), komisyon iade edilir; gidiş + dönüş kargosu zarar olarak kalır.
                 satirlar.append(satir(kaynak="Trendyol", no=no, tarih=tarih, ad=ad, kod=barkod or sku, adet=adet,
                                       brut=0, net=0, maliyet=0, komisyon=0,
-                                      kargo=(a.trendyol_kargo + a.iade_kargo) if ilk else 0,
+                                      kargo=(kargo_tutar + a.iade_kargo) if ilk else 0,
                                       hizmet=a.trendyol_hizmet_bedeli if ilk else 0,
-                                      durum=durum, iade=True, maliyet_kaynagi="iade", model_kodu=sku, beden=beden))
+                                      durum=durum, iade=True, maliyet_kaynagi="iade", model_kodu=sku, beden=beden, **ek))
                 continue
             birim = float(al(ln, "price", varsayilan=0) or 0)
             if not birim:
                 birim = float(ln.get("amount") or 0) - float(ln.get("discount") or 0) / max(adet, 1)
             brut = birim * adet
-            kdv = float(al(ln, "vatBaseAmount", varsayilan=a.satis_kdv_orani))
+            # Yurt dışı (mikro ihracat) satışlar KDV'siz faturalanır: satış tutarının tamamı gelir
+            kdv = 0.0 if yd else float(al(ln, "vatRate", "vatBaseAmount", varsayilan=a.satis_kdv_orani))
             net = brut / (1 + kdv / 100)
             mal_birim, mk, mnot = maliyet_bul(a, ad, barkod, sku, beden=beden)
             kom = komisyon.get((no, str(barkod)))
@@ -280,11 +296,12 @@ def trendyol_hesapla(siparisler, finans, a: Ayar):
                 kom = brut * float(oran if oran is not None else a.trendyol_komisyon_orani or 0) / 100
             satirlar.append(satir(kaynak="Trendyol", no=no, tarih=tarih, ad=ad, kod=barkod or sku, adet=adet,
                                   brut=brut, net=net, maliyet=mal_birim * adet, komisyon=kom,
-                                  kargo=a.trendyol_kargo if ilk else 0,
+                                  kargo=kargo_tutar if ilk else 0,
                                   hizmet=a.trendyol_hizmet_bedeli if ilk else 0,
-                                  stopaj=net * a.stopaj_orani / 100, stopaj_dus=a.stopaj_kardan_dus,
+                                  stopaj=(net * a.stopaj_orani / 100) if (not yd or a.yurtdisi_stopaj) else 0,
+                                  stopaj_dus=a.stopaj_kardan_dus,
                                   durum=durum, maliyet_kaynagi=mk, maliyet_not=mnot, komisyon_tahmini=kom_tahmini,
-                                  model_kodu=sku, beden=beden))
+                                  model_kodu=sku, beden=beden, **ek))
     return satirlar
 
 
@@ -426,6 +443,10 @@ async def hesapla(istek: HesapIstegi, _=Depends(giris_kontrol)):
             hatalar.append(f"monereal.com: {e.detail}")
         except Exception as e:  # SOAP hataları
             hatalar.append(f"monereal.com: {type(e).__name__}: {str(e)[:300]}")
+    doviz = {r["siparis_no"] for r in satirlar if r.get("para_birimi") not in ("TRY", "TL")}
+    if doviz:
+        hatalar.append(f"{len(doviz)} yurt dışı sipariş TL dışında bir para birimiyle geldi; tutarları TL'ye çevrilmeden "
+                       "hesaplandı, bu siparişlerin kârı yanlış olabilir. Örnek sipariş: " + next(iter(doviz)))
     satirlar.sort(key=lambda r: r["tarih"], reverse=True)
     yeni = [{"kod": r["kod"], "ad": r["urun"], "kaynak": r["kaynak"], "model_kodu": r["model_kodu"],
              "beden": r["beden"]} for r in satirlar if r["kod"]]
@@ -493,7 +514,11 @@ async def hakedis(baslangic: date, bitis: date, _=Depends(giris_kontrol)):
                     sorunlar.append(f"Komisyon oranı beklenenden yüksek: %{k['oran']} (beklenen %{beklenen_oran})")
                 if durum in IADE_DURUMLARI and not k["iade"]:
                     sorunlar.append("Sipariş iade durumunda ama iade kaydı (komisyon iadesi) yok")
+            yd, ulke, para = yurtdisi_mi(p)
+            if para not in ("TRY", "TL"):
+                sorunlar = [x for x in sorunlar if not x.startswith("Satış tutarı farklı")]
             satirlar.append({
+                "yurtdisi": yd, "ulke": ulke, "para_birimi": para,
                 "siparis_no": no, "tarih": tarih.isoformat(), "durum": durum, "urun": ln.get("productName", ""),
                 "kod": barkod, "adet": adet, "beklenen_satis": round(beklenen_satis, 2),
                 "hakedis_satis": round(k["satis"], 2) if k else None,

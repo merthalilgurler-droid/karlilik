@@ -204,6 +204,7 @@
               <button data-gorunum="kaynak">Kanal bazında</button>
             </div>
             <div class="satir">
+              <select id="s_yer"><option value="">Yurt içi + yurt dışı</option><option value="yi">Yurt içi</option><option value="yd">Yurt dışı</option></select>
               <input type="search" id="s_ara" placeholder="Sipariş / ürün ara…" style="width:200px">
               <button class="ikincil" id="csvBtn">Excel'e aktar (CSV)</button>
             </div>
@@ -335,6 +336,12 @@
             <label>Kargo / sipariş <input type="number" id="trendyol_kargo" step="0.01"></label>
             <label>Platform hizmet bedeli / sipariş <input type="number" id="trendyol_hizmet_bedeli" step="0.01"></label>
           </div>
+          <h2 style="margin-top:16px;font-size:14px">Yurt dışı siparişler (mikro ihracat)</h2>
+          <p class="acik">Trendyol'un "mikro ihracat" olarak işaretlediği siparişler KDV'siz (%0) hesaplanır: satış tutarının tamamı gelir sayılır. Komisyon yine Trendyol'un hakediş kaydından alınır.</p>
+          <div class="satir">
+            <label>Yurt dışı kargo / sipariş <input type="number" id="yurtdisi_kargo" step="0.01"></label>
+            <label class="onay"><input type="checkbox" id="yurtdisi_stopaj"> Yurt dışı siparişlerde de stopaj hesapla</label>
+          </div>
         </div>
         <div class="kart">
           <h2>monereal.com</h2>
@@ -387,8 +394,8 @@ const yuzde = n => "%" + (isFinite(n) ? n.toLocaleString("tr-TR", {maximumFracti
 const kacis = s => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
 const sayi = v => v === "" || v === null || v === undefined ? null : (isNaN(parseFloat(v)) ? null : parseFloat(v));
 const gunAdi = s => new Date(s + "T12:00").toLocaleDateString("tr-TR", {day:"numeric", month:"short"});
-const SAYI_AYAR = ["varsayilan_maliyet","satis_kdv_orani","trendyol_kargo","trendyol_komisyon_orani","site_kargo","site_odeme_komisyonu","hedef_marj","kritik_marj","trendyol_hizmet_bedeli","iade_kargo","stopaj_orani","hakedis_gecikme_gun"];
-const ONAY_AYAR = ["stopaj_kardan_dus","site_stopaj"];
+const SAYI_AYAR = ["yurtdisi_kargo","varsayilan_maliyet","satis_kdv_orani","trendyol_kargo","trendyol_komisyon_orani","site_kargo","site_odeme_komisyonu","hedef_marj","kritik_marj","trendyol_hizmet_bedeli","iade_kargo","stopaj_orani","hakedis_gecikme_gun"];
+const ONAY_AYAR = ["stopaj_kardan_dus","site_stopaj","yurtdisi_stopaj"];
 const BASLIK = {ozet:"Özet", siparisler:"Siparişler", uyarilar:"Kritik marj uyarıları", urunler:"Ürünler ve fiyatlar", giderler:"Giderler", hakedis:"Hakediş kontrolü", ayarlar:"Ayarlar"};
 let AYAR = {}, URUNLER = [], DEGISEN = new Map(), VERI = null, HAKEDIS = null;
 let gorunum = "siparis", siralama = null, aktifSayfa = "ozet";
@@ -457,16 +464,19 @@ function urunParam(u) {
 }
 
 // ================= Veri =================
+let istekNo = 0;
 async function veriYukle(yenile = false) {
+  const benim = ++istekNo;
   const kaynaklar = [];
   if ($("k_trendyol").checked) kaynaklar.push("trendyol");
   if ($("k_ticimax").checked) kaynaklar.push("ticimax");
   $("yenileBtn").disabled = true; $("yenileBtn").textContent = "Yükleniyor…";
-  $("mesajlar").innerHTML = "";
   HAKEDIS = null;
   try {
-    VERI = await api("/api/hesapla", {method:"POST", body: JSON.stringify({baslangic:$("bas").value, bitis:$("bit").value, kaynaklar, yenile})});
-    AYAR = VERI.ayar;
+    const cevap = await api("/api/hesapla", {method:"POST", body: JSON.stringify({baslangic:$("bas").value, bitis:$("bit").value, kaynaklar, yenile})});
+    if (benim !== istekNo) return;  // daha yeni bir istek var, bu cevabı yok say
+    $("mesajlar").innerHTML = "";
+    VERI = cevap; AYAR = VERI.ayar;
     VERI.hatalar.forEach(h => mesaj("mesajlar", h, "hata"));
     const tahmini = VERI.satirlar.filter(s => s.kaynak === "Trendyol" && s.komisyon_tahmini).length;
     if (tahmini && !AYAR.trendyol_komisyon_orani) mesaj("mesajlar", `${tahmini} Trendyol satırında hakediş kaydı henüz oluşmadı ve varsayılan komisyon oranı 0. Ayarlar'dan kategorinin komisyon oranını gir, yoksa bu satırların kârı olduğundan yüksek görünür.`);
@@ -474,8 +484,8 @@ async function veriYukle(yenile = false) {
     if (yaklasik) mesaj("mesajlar", `${yaklasik} sipariş satırında ürünün yaş/beden bilgisi alış listesindeki yaş aralıklarıyla eşleşmedi; modelin son sevkiyattaki en yüksek fiyatı kullanıldı (≈ işaretli).`, "bilgi");
     if (!AYAR.trendyol_hizmet_bedeli && kaynaklar.includes("trendyol")) mesaj("mesajlar", "Trendyol platform hizmet bedeli 0 girilmiş. Trendyol faturandaki sipariş başı tutarı Ayarlar'a girersen kâr daha doğru çıkar.", "bilgi");
     tumunuCiz();
-  } catch (e) { mesaj("mesajlar", "Hata: " + e.message, "hata"); }
-  finally { $("yenileBtn").disabled = false; $("yenileBtn").textContent = "Yenile"; }
+  } catch (e) { if (benim === istekNo) { $("mesajlar").innerHTML = ""; mesaj("mesajlar", "Hata: " + e.message, "hata"); } }
+  finally { if (benim === istekNo) { $("yenileBtn").disabled = false; $("yenileBtn").textContent = "Yenile"; } }
 }
 function satislar() { return VERI ? VERI.satirlar : []; }
 function topla(liste) {
@@ -486,6 +496,8 @@ function topla(liste) {
   t.marj = t.satis_kdv_dahil ? t.kar / t.satis_kdv_dahil * 100 : 0;
   return t;
 }
+const kanalAdi = s => s.kaynak + (s.yurtdisi ? " · Yurt dışı" : "");
+const ulkeRozet = s => s.yurtdisi ? ` <span class="rozet" title="Yurt dışı sipariş${s.ulke ? " (" + kacis(s.ulke) + ")" : ""}${s.para_birimi && s.para_birimi !== "TRY" ? " · " + kacis(s.para_birimi) : ""}">🌍 ${kacis(s.ulke || "Yurt dışı")}</span>` : "";
 function grupla(liste, fn) {
   const g = {}; liste.forEach(s => (g[fn(s)] ??= []).push(s));
   return Object.entries(g).map(([k, l]) => ({ad:k, ...topla(l)}));
@@ -593,7 +605,7 @@ function urunSiralama(s) {
 }
 
 function kanalCiz(s) {
-  const g = grupla(s, x => x.kaynak);
+  const g = grupla(s, kanalAdi);
   if (!g.length) { $("kanallar").innerHTML = `<p class="bos-durum">Veri yok.</p>`; return; }
   const maks = Math.max(...g.map(x => x.satis_kdv_dahil), 1);
   $("kanallar").innerHTML = `<table><thead><tr><th class="sol">Kanal</th><th class="sol">Ciro</th><th>Sipariş</th><th>Maliyet</th><th>Komisyon</th><th>Kargo</th><th>Kâr</th><th>Marj</th><th>İade</th></tr></thead><tbody>${g.map(x => `
@@ -605,8 +617,9 @@ function kanalCiz(s) {
 
 // ================= Siparişler =================
 function tabloCiz() {
-  const ara = $("s_ara").value.toLocaleLowerCase("tr");
-  const kaynak = satislar().filter(s => !ara || (s.siparis_no + " " + s.urun + " " + s.kod).toLocaleLowerCase("tr").includes(ara));
+  const ara = $("s_ara").value.toLocaleLowerCase("tr"), yer = $("s_yer").value;
+  const kaynak = satislar().filter(s => (!ara || (s.siparis_no + " " + s.urun + " " + s.kod).toLocaleLowerCase("tr").includes(ara))
+    && (!yer || (yer === "yd") === !!s.yurtdisi));
   let kolonlar, veri;
   const para = ["satis_kdv_dahil","kdv","maliyet","komisyon","kargo","hizmet","stopaj","kar"];
   const ortak = [["satis_kdv_dahil","Satış"],["kdv","KDV"],["maliyet","Maliyet"],["komisyon","Komisyon"],["kargo","Kargo"],["hizmet","Hizmet"],["stopaj","Stopaj"],["kar","Kâr"],["marj","Marj"]];
@@ -614,7 +627,7 @@ function tabloCiz() {
     kolonlar = [["tarih","Tarih"],["kaynak","Kanal"],["siparis_no","Sipariş"],["urun","Ürün"],["adet","Adet"], ...ortak];
     veri = kaynak;
   } else {
-    const fn = {urun: s => s.urun, gun: s => s.tarih, kaynak: s => s.kaynak}[gorunum];
+    const fn = {urun: s => s.urun, gun: s => s.tarih, kaynak: kanalAdi}[gorunum];
     kolonlar = [["ad",{urun:"Ürün", gun:"Gün", kaynak:"Kanal"}[gorunum]],["siparis_sayisi","Sipariş"],["adet","Adet"], ...ortak];
     veri = grupla(kaynak, fn);
     if (!siralama) veri.sort((a,b) => gorunum === "gun" ? b.ad.localeCompare(a.ad) : b.kar - a.kar);
@@ -636,6 +649,7 @@ function tabloCiz() {
     if (k === "urun" && s.iade) return `<span class="rozet kirmizi">İade</span> ${kacis(v)}`;
     if (k === "adet") return Number(v).toLocaleString("tr-TR");
     if (k === "tarih" || (k === "ad" && gorunum === "gun")) return gunAdi(v);
+    if (k === "kaynak") return kacis(v) + ulkeRozet(s);
     return kacis(v);
   };
   const t = topla(kaynak);
@@ -652,9 +666,9 @@ document.querySelectorAll("#gorunumler button").forEach(b => b.onclick = () => {
   document.querySelectorAll("#gorunumler button").forEach(x => x.classList.toggle("aktif", x === b));
   gorunum = b.dataset.gorunum; siralama = null; tabloCiz();
 });
-$("s_ara").oninput = tabloCiz;
+$("s_ara").oninput = tabloCiz; $("s_yer").onchange = tabloCiz;
 $("csvBtn").onclick = () => {
-  const k = ["tarih","kaynak","siparis_no","durum","urun","kod","model_kodu","beden","maliyet_not","adet","satis_kdv_dahil","satis_kdv_haric","kdv","maliyet","komisyon","kargo","hizmet","stopaj","kar","marj"];
+  const k = ["tarih","kaynak","yurtdisi","ulke","para_birimi","siparis_no","durum","urun","kod","model_kodu","beden","maliyet_not","adet","satis_kdv_dahil","satis_kdv_haric","kdv","maliyet","komisyon","kargo","hizmet","stopaj","kar","marj"];
   const sat = [k.join(";"), ...satislar().map(s => k.map(x => { const v = s[x]; return typeof v === "number" ? String(v).replace(".", ",") : `"${String(v ?? "").replace(/"/g,'""')}"`; }).join(";"))];
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["\ufeff" + sat.join("\n")], {type:"text/csv;charset=utf-8"}));
@@ -750,7 +764,7 @@ function hakedisCiz() {
   $("hk_bos").textContent = f === "sorunlu" ? "Sorunlu satır yok 👍" : "Kayıt yok.";
   $("hakedisTablo").innerHTML = !liste.length ? "" :
     `<thead><tr><th class="sol">Tarih</th><th class="sol">Sipariş</th><th class="sol">Durum</th><th class="sol">Ürün</th><th>Sipariş tutarı</th><th>Hakediş satışı</th><th>Komisyon</th><th>Oran</th><th>Hakediş</th><th class="sol">Ödeme</th><th class="sol">Sorun</th></tr></thead><tbody>${liste.map(x => `
-      <tr><td class="sol">${gunAdi(x.tarih)}</td><td class="sol">${kacis(x.siparis_no)}</td><td class="sol"><span class="rozet ${x.durum==="Returned"?"kirmizi":""}">${kacis(x.durum)}</span></td>
+      <tr><td class="sol">${gunAdi(x.tarih)}</td><td class="sol">${kacis(x.siparis_no)}${ulkeRozet(x)}</td><td class="sol"><span class="rozet ${x.durum==="Returned"?"kirmizi":""}">${kacis(x.durum)}</span></td>
       <td class="sol urun" title="${kacis(x.urun)}">${kacis(x.urun)}</td><td>${tl(x.beklenen_satis)}</td>
       <td>${x.hakedis_satis === null ? "—" : tl(x.hakedis_satis)}</td><td>${x.komisyon === null ? "—" : tl(x.komisyon)}</td>
       <td>${x.komisyon_orani === null ? "—" : yuzde(x.komisyon_orani)}</td><td>${x.hakedis === null ? "—" : tl(x.hakedis)}</td>

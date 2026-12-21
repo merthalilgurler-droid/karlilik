@@ -24,7 +24,9 @@ VARSAYILAN_AYAR = {
     "stopaj_orani": 1,                # %, KDV hariç satış üzerinden (Trendyol)
     "stopaj_kardan_dus": True,
     "site_stopaj": False,             # site satışlarında da (sanal POS) stopaj kesiliyorsa
-    "hakedis_gecikme_gun": 30,        # teslimden bu kadar gün sonra hakediş kaydı yoksa uyar
+    "hakedis_gecikme_gun": 30,
+    "yurtdisi_kargo": 100,            # yurt dışı (mikro ihracat) sipariş başı kargo
+    "yurtdisi_stopaj": True,          # yurt dışı siparişlerde de stopaj hesaplansın mı        # teslimden bu kadar gün sonra hakediş kaydı yoksa uyar
 }
 
 URUN_ALANLARI = ["kod", "ad", "kaynak", "maliyet", "satis_fiyati", "komisyon_orani", "model_kodu", "beden"]
