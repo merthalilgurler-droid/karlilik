@@ -150,6 +150,7 @@ def satir(**k):
         "yurtdisi": k.get("yurtdisi", False), "ulke": k.get("ulke") or "", "para_birimi": k.get("para_birimi") or "TRY",
         "maliyet_eslesti": k.get("maliyet_kaynagi", "yok") != "yok",
         "komisyon_tahmini": k.get("komisyon_tahmini", False),
+        "komisyon_kaynagi": k.get("komisyon_kaynagi", ""), "komisyon_orani": k.get("komisyon_orani"),
     }
 
 
@@ -288,12 +289,21 @@ def trendyol_hesapla(siparisler, finans, a: Ayar):
             kdv = 0.0 if yd else float(al(ln, "vatRate", "vatBaseAmount", varsayilan=a.satis_kdv_orani))
             net = brut / (1 + kdv / 100)
             mal_birim, mk, mnot = maliyet_bul(a, ad, barkod, sku, beden=beden)
+            # Komisyon sırası: hakediş kaydındaki gerçek kesinti > siparişteki oran (o haftanın teklifi)
+            #                 > ürüne girilen oran > ayarlardaki varsayılan
             kom = komisyon.get((no, str(barkod)))
-            kom_tahmini = kom is None
+            kom_kaynak = "hakedis"
             if kom is None:
+                siparis_orani = al(ln, "commission", "commissionRate")
                 u = a.urun_bul(barkod, sku)
-                oran = u.get("komisyon_orani") if u else None
-                kom = brut * float(oran if oran is not None else a.trendyol_komisyon_orani or 0) / 100
+                if siparis_orani not in (None, 0):
+                    oran, kom_kaynak = float(siparis_orani), "siparis"
+                elif u and u.get("komisyon_orani") is not None:
+                    oran, kom_kaynak = float(u["komisyon_orani"]), "urun"
+                else:
+                    oran, kom_kaynak = float(a.trendyol_komisyon_orani or 0), "varsayilan"
+                kom = brut * oran / 100
+            kom_tahmini = kom_kaynak in ("urun", "varsayilan")
             satirlar.append(satir(kaynak="Trendyol", no=no, tarih=tarih, ad=ad, kod=barkod or sku, adet=adet,
                                   brut=brut, net=net, maliyet=mal_birim * adet, komisyon=kom,
                                   kargo=kargo_tutar if ilk else 0,
@@ -301,6 +311,7 @@ def trendyol_hesapla(siparisler, finans, a: Ayar):
                                   stopaj=(net * a.stopaj_orani / 100) if (not yd or a.yurtdisi_stopaj) else 0,
                                   stopaj_dus=a.stopaj_kardan_dus,
                                   durum=durum, maliyet_kaynagi=mk, maliyet_not=mnot, komisyon_tahmini=kom_tahmini,
+                                  komisyon_kaynagi=kom_kaynak, komisyon_orani=al(ln, "commission", "commissionRate"),
                                   model_kodu=sku, beden=beden, **ek))
     return satirlar
 
@@ -450,9 +461,15 @@ async def hesapla(istek: HesapIstegi, _=Depends(giris_kontrol)):
     satirlar.sort(key=lambda r: r["tarih"], reverse=True)
     yeni = [{"kod": r["kod"], "ad": r["urun"], "kaynak": r["kaynak"], "model_kodu": r["model_kodu"],
              "beden": r["beden"]} for r in satirlar if r["kod"]]
+    son_oran: dict = {}
+    for r in satirlar:
+        if r["kaynak"] == "Trendyol" and r["komisyon_orani"] and not r["yurtdisi"]:
+            if r["kod"] not in son_oran or r["tarih"] >= son_oran[r["kod"]][1]:
+                son_oran[r["kod"]] = (float(r["komisyon_orani"]), r["tarih"])
     if yeni:
         try:
             await anyio.to_thread.run_sync(lambda: depo.urun_kaydet(yeni, sadece_yeni=True))
+            await anyio.to_thread.run_sync(lambda: depo.son_komisyon_yaz(son_oran))
         except Exception as e:
             hatalar.append(f"Ürün listesi güncellenemedi: {e}")
     return {"satirlar": satirlar, "giderler": giderler, "hatalar": hatalar, "ayar": ayar_d}
@@ -507,11 +524,13 @@ async def hakedis(baslangic: date, bitis: date, _=Depends(giris_kontrol)):
                 if k["satis"] and abs(k["satis"] - beklenen_satis) > max(1, beklenen_satis * 0.01):
                     sorunlar.append(f"Satış tutarı farklı: sipariş {beklenen_satis:.2f} ₺, hakediş {k['satis']:.2f} ₺")
                 u = a.urun_bul(ln.get("barcode"), ln.get("merchantSku"))
-                beklenen_oran = (u or {}).get("komisyon_orani")
+                beklenen_oran = al(ln, "commission", "commissionRate")  # sipariş anındaki teklif oranı
+                if not beklenen_oran:
+                    beklenen_oran = (u or {}).get("komisyon_orani")
                 if beklenen_oran is None:
                     beklenen_oran = a.trendyol_komisyon_orani or None
                 if beklenen_oran and k["oran"] is not None and float(k["oran"]) > float(beklenen_oran) + 0.05:
-                    sorunlar.append(f"Komisyon oranı beklenenden yüksek: %{k['oran']} (beklenen %{beklenen_oran})")
+                    sorunlar.append(f"Kesilen komisyon oranı (%{k['oran']}) siparişteki/beklenen orandan (%{beklenen_oran}) yüksek")
                 if durum in IADE_DURUMLARI and not k["iade"]:
                     sorunlar.append("Sipariş iade durumunda ama iade kaydı (komisyon iadesi) yok")
             yd, ulke, para = yurtdisi_mi(p)

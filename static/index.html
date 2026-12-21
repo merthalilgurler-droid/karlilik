@@ -251,6 +251,13 @@
           <div class="hesap-sonuc" id="h_sonuc"></div>
         </div>
         <div class="kart">
+          <h2>Komisyon teklifi karşılaştır</h2>
+          <p class="acik">Trendyol'un haftalık komisyon teklifindeki fiyat sınırlarını ve oranları gir. Her seçenekte, sınırdaki en yüksek fiyattan satarsan ne kazanacağını yan yana gösterir. Ürün, maliyet ve kargo üstteki hesaplayıcıdan alınır.</p>
+          <div id="teklifler"></div>
+          <div class="satir" style="margin:6px 0 12px"><button class="ikincil kucuk" id="teklifEkle" type="button">+ Seçenek ekle</button><span class="not" id="teklifNot"></span></div>
+          <div class="tablo-kap"><table id="teklifTablo"></table></div>
+        </div>
+        <div class="kart">
           <div class="satir" style="justify-content:space-between;align-items:flex-start">
             <div>
               <h2>Alış fiyatı listesi</h2>
@@ -330,7 +337,7 @@
       <section class="sayfa" id="s_ayarlar">
         <div class="kart">
           <h2>Trendyol</h2>
-          <p class="acik">Tutarlar KDV hariç. Komisyon önce Trendyol'un hakediş kaydından gerçek tutar olarak alınır; kayıt yoksa ürüne özel oran, o da yoksa buradaki oran kullanılır.</p>
+          <p class="acik">Tutarlar KDV hariç. Komisyon sırası: Trendyol'un hakediş kaydındaki gerçek kesinti › siparişteki komisyon oranı (o haftanın teklifi) › ürüne girdiğin oran › buradaki varsayılan oran. Haftalık teklifler değişse de siparişler kendi oranıyla hesaplanır.</p>
           <div class="satir">
             <label>Varsayılan komisyon % <input type="number" id="trendyol_komisyon_orani" step="0.1"></label>
             <label>Kargo / sipariş <input type="number" id="trendyol_kargo" step="0.01"></label>
@@ -460,7 +467,7 @@ function hedefFiyat({maliyet, kom, kargo, hizmet = 0, kdv, stopaj = 0, hedef}) {
 }
 function urunParam(u) {
   const v = kanalVarsayilan(u.kaynak === "monereal.com" ? "monereal.com" : "Trendyol");
-  return {maliyet: u.maliyet ?? u.alis_maliyet ?? 0, kom: u.komisyon_orani ?? v.kom, kargo: v.kargo, hizmet: v.hizmet, stopaj: v.stopaj, kdv: AYAR.satis_kdv_orani};
+  return {maliyet: u.maliyet ?? u.alis_maliyet ?? 0, kom: u.komisyon_orani ?? (u.kaynak !== "monereal.com" ? u.son_komisyon : null) ?? v.kom, kargo: v.kargo, hizmet: v.hizmet, stopaj: v.stopaj, kdv: AYAR.satis_kdv_orani};
 }
 
 // ================= Veri =================
@@ -479,7 +486,7 @@ async function veriYukle(yenile = false) {
     VERI = cevap; AYAR = VERI.ayar;
     VERI.hatalar.forEach(h => mesaj("mesajlar", h, "hata"));
     const tahmini = VERI.satirlar.filter(s => s.kaynak === "Trendyol" && s.komisyon_tahmini).length;
-    if (tahmini && !AYAR.trendyol_komisyon_orani) mesaj("mesajlar", `${tahmini} Trendyol satırında hakediş kaydı henüz oluşmadı ve varsayılan komisyon oranı 0. Ayarlar'dan kategorinin komisyon oranını gir, yoksa bu satırların kârı olduğundan yüksek görünür.`);
+    if (tahmini && !AYAR.trendyol_komisyon_orani) mesaj("mesajlar", `${tahmini} Trendyol satırında ne hakediş kaydı ne de siparişte komisyon oranı var ve varsayılan oran 0. Ayarlar'dan varsayılan oranı gir, yoksa bu satırların kârı olduğundan yüksek görünür.`);
     const yaklasik = VERI.satirlar.filter(s => s.maliyet_kaynagi === "alis~").length;
     if (yaklasik) mesaj("mesajlar", `${yaklasik} sipariş satırında ürünün yaş/beden bilgisi alış listesindeki yaş aralıklarıyla eşleşmedi; modelin son sevkiyattaki en yüksek fiyatı kullanıldı (≈ işaretli).`, "bilgi");
     if (!AYAR.trendyol_hizmet_bedeli && kaynaklar.includes("trendyol")) mesaj("mesajlar", "Trendyol platform hizmet bedeli 0 girilmiş. Trendyol faturandaki sipariş başı tutarı Ayarlar'a girersen kâr daha doğru çıkar.", "bilgi");
@@ -640,6 +647,11 @@ function tabloCiz() {
     if (para.includes(k)) {
       let h = tl(v);
       if (k === "kar") h = `<span class="${v<0?"neg":"poz"}">${h}</span>`;
+      if (k === "komisyon" && s.kaynak === "Trendyol") {
+        const acik = {hakedis: "Trendyol hakediş kaydındaki gerçek kesinti", siparis: `Siparişteki komisyon oranı %${s.komisyon_orani} (hakediş kaydı henüz yok)`,
+                      urun: "Ürüne girdiğin oran (tahmini)", varsayilan: "Ayarlardaki varsayılan oran (tahmini)"}[s.komisyon_kaynagi] || "";
+        h = `<span title="${kacis(acik)}">${h}</span>`;
+      }
       if (k === "komisyon" && s.komisyon_tahmini) h += `<span class="isaret" title="Tahmini oran">⚠</span>`;
       if (k === "maliyet" && s.maliyet_kaynagi === "yok") h += `<span class="isaret" title="Maliyet girilmemiş">⚠</span>`;
       if (k === "maliyet" && s.maliyet_kaynagi === "alis~") h += `<span class="isaret" title="${kacis(s.maliyet_not)}">≈</span>`;
@@ -800,7 +812,39 @@ function hizliHesapla() {
     <div><div class="etiket">Başa baş fiyat</div><b>${isFinite(basaBas) ? tl(basaBas) : "—"}</b></div>
     <div><div class="etiket">%${p.hedef} marj için fiyat</div><b>${isFinite(hf) ? tl(hf) : "Mümkün değil"}</b></div>`;
 }
-["h_fiyat","h_maliyet","h_kom","h_kargo","h_hizmet","h_kdv","h_hedef"].forEach(id => $(id).oninput = hizliHesapla);
+["h_fiyat","h_maliyet","h_kom","h_kargo","h_hizmet","h_kdv","h_hedef"].forEach(id => $(id).addEventListener("input", () => { hizliHesapla(); teklifHesapla(); }));
+
+// ---------- Komisyon teklifi karşılaştırma ----------
+function teklifSatiri(t = {ust:"", oran:""}) {
+  const d = document.createElement("div"); d.className = "kural";
+  d.innerHTML = `<label style="flex-direction:row;align-items:center;gap:6px">Fiyat en fazla <input type="number" step="0.01" class="t_ust" value="${t.ust}" placeholder="ör. 899,99" style="width:120px"> ₺ ise komisyon %
+    <input type="number" step="0.1" class="t_oran" value="${t.oran}" placeholder="ör. 17" style="width:80px"></label><button class="sil" type="button" title="Sil">✕</button>`;
+  d.querySelector("button").onclick = () => { d.remove(); teklifHesapla(); };
+  d.querySelectorAll("input").forEach(i => i.oninput = teklifHesapla);
+  $("teklifler").appendChild(d);
+}
+function teklifHesapla() {
+  const v = kanalVarsayilan("Trendyol");
+  const taban = {maliyet: sayi($("h_maliyet").value) || 0, kargo: sayi($("h_kargo").value) || 0, hizmet: sayi($("h_hizmet").value) || 0,
+                 kdv: sayi($("h_kdv").value) || 0, stopaj: v.stopaj};
+  const mevcutFiyat = sayi($("h_fiyat").value) || 0, mevcutOran = sayi($("h_kom").value) || 0;
+  const secenekler = [{ad: "Teklifsiz (şu anki)", fiyat: mevcutFiyat, oran: mevcutOran, mevcut: true}];
+  document.querySelectorAll("#teklifler .kural").forEach((d, i) => {
+    const ust = sayi(d.querySelector(".t_ust").value), oran = sayi(d.querySelector(".t_oran").value);
+    if (ust && oran != null) secenekler.push({ad: `Seçenek ${i+1}: ≤ ${tl(ust)} · %${oran}`, fiyat: ust, oran});
+  });
+  if (secenekler.length === 1) { $("teklifTablo").innerHTML = ""; $("teklifNot").textContent = "Teklifteki seçenekleri ekle."; return; }
+  const sonuc = secenekler.map(x => ({...x, r: karHesapla({...taban, fiyat: x.fiyat, kom: x.oran})}));
+  const enIyi = sonuc.reduce((a, b) => b.r.kar > a.r.kar ? b : a);
+  $("teklifNot").textContent = `En çok kazandıran: ${enIyi.ad} (${tl(enIyi.r.kar)} / adet)`;
+  $("teklifTablo").innerHTML = `<thead><tr><th class="sol">Seçenek</th><th>Satış fiyatı</th><th>Komisyon %</th><th>Komisyon</th><th>Net kâr / adet</th><th>Marj</th><th>Şu ankine göre</th></tr></thead>
+    <tbody>${sonuc.map(x => `<tr style="${x === enIyi ? "background:var(--vurgu2);font-weight:600" : ""}">
+      <td class="sol">${kacis(x.ad)}${x === enIyi ? ' <span class="rozet yesil">En iyi</span>' : ""}</td><td>${tl(x.fiyat)}</td><td>%${x.oran}</td><td>${tl(x.r.komTutar)}</td>
+      <td class="${x.r.kar<0?"neg":"poz"}">${tl(x.r.kar)}</td><td>${yuzde(x.r.marj)}</td>
+      <td>${x.mevcut ? "—" : `<span class="${x.r.kar - sonuc[0].r.kar < 0 ? "neg" : "poz"}">${x.r.kar - sonuc[0].r.kar >= 0 ? "+" : ""}${tl(x.r.kar - sonuc[0].r.kar)}</span>`}</td></tr>`).join("")}</tbody>`;
+}
+$("teklifEkle").onclick = () => { teklifSatiri(); };
+teklifSatiri(); teklifSatiri();
 $("h_kanal").onchange = () => hizliVarsayilan(true);
 $("h_urun").onchange = () => {
   const u = URUNLER.find(x => x.kod === $("h_urun").value); if (!u) return;
@@ -808,7 +852,7 @@ $("h_urun").onchange = () => {
   const p = urunParam(u);
   $("h_maliyet").value = p.maliyet; $("h_kom").value = p.kom; $("h_kargo").value = p.kargo; $("h_hizmet").value = p.hizmet;
   if (u.satis_fiyati) $("h_fiyat").value = u.satis_fiyati;
-  hizliHesapla();
+  hizliHesapla(); teklifHesapla();
 };
 async function urunleriYukle() {
   try { URUNLER = await api("/api/urunler"); DEGISEN.clear(); degisiklikDurumu(); urunCiz(); urunSecenekleri(); }
@@ -836,7 +880,7 @@ function urunCiz() {
         <td class="sol"><span class="rozet">${kacis(u.kaynak || "—")}</span></td>
         <td title="${kacis(u.maliyet == null && u.alis_not ? "Alış listesi: " + u.alis_not : "")}"><input type="number" step="0.01" data-alan="maliyet" value="${u.maliyet ?? ""}" placeholder="${u.alis_maliyet ?? "—"}" class="${d(u.kod,"maliyet")}">${u.maliyet == null && u.alis_maliyet != null ? `<br><small class="${u.alis_tur === "tam" ? "not" : "isaret"}">${u.alis_tur === "tam" ? "alış listesi" : "⚠ yaklaşık"}</small>` : ""}</td>
         <td><input type="number" step="0.01" data-alan="satis_fiyati" value="${u.satis_fiyati ?? ""}" placeholder="—" class="${d(u.kod,"satis_fiyati")}"></td>
-        <td><input type="number" step="0.1" data-alan="komisyon_orani" value="${u.komisyon_orani ?? ""}" placeholder="${p.kom}" class="${d(u.kod,"komisyon_orani")}" style="width:70px"></td>
+        <td title="${u.son_komisyon != null ? "Son siparişteki oran: %" + u.son_komisyon + " (" + u.son_komisyon_tarih + "). Kutuya yazarsan elle girdiğin oran kullanılır." : ""}"><input type="number" step="0.1" data-alan="komisyon_orani" value="${u.komisyon_orani ?? ""}" placeholder="${p.kom}" class="${d(u.kod,"komisyon_orani")}" style="width:70px">${u.komisyon_orani == null && u.son_komisyon != null ? `<br><small class="not">son sipariş ${gunAdi(u.son_komisyon_tarih)}</small>` : ""}</td>
         <td>${r ? tl(r.komTutar) : "—"}</td><td>${tl(p.kargo + p.hizmet)}</td><td>${r ? tl(r.kdvTutar) : "—"}</td>
         <td>${r ? `<b class="${r.kar<0?"neg":"poz"}">${tl(r.kar)}</b>` : "—"}</td>
         <td>${r ? `<span class="rozet ${r.marj<0?"kirmizi":r.marj<AYAR.kritik_marj?"sari":""}">${yuzde(r.marj)}</span>` : "—"}</td>

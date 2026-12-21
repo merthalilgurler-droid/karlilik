@@ -29,7 +29,8 @@ VARSAYILAN_AYAR = {
     "yurtdisi_stopaj": True,          # yurt dışı siparişlerde de stopaj hesaplansın mı        # teslimden bu kadar gün sonra hakediş kaydı yoksa uyar
 }
 
-URUN_ALANLARI = ["kod", "ad", "kaynak", "maliyet", "satis_fiyati", "komisyon_orani", "model_kodu", "beden"]
+URUN_ALANLARI = ["kod", "ad", "kaynak", "maliyet", "satis_fiyati", "komisyon_orani", "model_kodu", "beden",
+                 "son_komisyon", "son_komisyon_tarih"]
 
 
 def _sayi(v):
@@ -68,6 +69,8 @@ class Depo:
                 guncelleme TIMESTAMPTZ DEFAULT now())""")
             c.execute("ALTER TABLE urunler ADD COLUMN IF NOT EXISTS model_kodu TEXT")
             c.execute("ALTER TABLE urunler ADD COLUMN IF NOT EXISTS beden TEXT")
+            c.execute("ALTER TABLE urunler ADD COLUMN IF NOT EXISTS son_komisyon DOUBLE PRECISION")
+            c.execute("ALTER TABLE urunler ADD COLUMN IF NOT EXISTS son_komisyon_tarih DATE")
             c.execute("""CREATE TABLE IF NOT EXISTS alis_fiyatlari (
                 model TEXT, ad TEXT, yas TEXT, yas_min INT, yas_max INT, fiyat DOUBLE PRECISION, tarih DATE,
                 PRIMARY KEY (model, yas))""")
@@ -112,7 +115,11 @@ class Depo:
         if self.kalici:
             with self._baglan() as c:
                 cur = c.execute(f"SELECT {', '.join(URUN_ALANLARI)} FROM urunler ORDER BY ad")
-                return [dict(zip(URUN_ALANLARI, r)) for r in cur.fetchall()]
+                sonuc = [dict(zip(URUN_ALANLARI, r)) for r in cur.fetchall()]
+            for u in sonuc:
+                if u.get("son_komisyon_tarih"):
+                    u["son_komisyon_tarih"] = u["son_komisyon_tarih"].isoformat()
+            return sonuc
         return sorted(self._oku()["urunler"].values(), key=lambda u: (u.get("ad") or "").lower())
 
     def urun_kaydet(self, liste: list[dict], sadece_yeni=False, sadece_bos_alanlar=False):
@@ -180,6 +187,26 @@ class Depo:
                 v["urunler"][u["kod"]] = u
             self._yaz(v)
         return len(temiz)
+
+    def son_komisyon_yaz(self, oranlar: dict[str, tuple[float, str]]):
+        """Siparişlerde görülen en güncel komisyon oranını ürünlere yazar: {kod: (oran, tarih)}.
+        Yalnızca kayıtlı tarihten daha yeni olanlar güncellenir."""
+        if not oranlar:
+            return
+        if self.kalici:
+            with self._baglan() as c:
+                with c.cursor() as cur:
+                    cur.executemany("""UPDATE urunler SET son_komisyon=%s, son_komisyon_tarih=%s
+                        WHERE kod=%s AND (son_komisyon_tarih IS NULL OR son_komisyon_tarih <= %s)""",
+                                    [(o, t, k, t) for k, (o, t) in oranlar.items()])
+            return
+        with self._kilit:
+            v = self._oku()
+            for k, (o, t) in oranlar.items():
+                u = v["urunler"].get(k)
+                if u and (not u.get("son_komisyon_tarih") or u["son_komisyon_tarih"] <= t):
+                    u["son_komisyon"], u["son_komisyon_tarih"] = o, t
+            self._yaz(v)
 
     def urun_sil(self, kod: str):
         if self.kalici:
