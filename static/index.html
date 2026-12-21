@@ -5,277 +5,896 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Monereal Kârlılık Paneli</title>
 <style>
-  :root { --bg:#f6f5f2; --kart:#fff; --yazi:#1f1f1f; --soluk:#6b6b6b; --cizgi:#e4e2dc; --vurgu:#2f5d50; --kirmizi:#b3412e; --yesil:#2f7a4f; }
+  :root {
+    --bg:#f5f5f2; --kart:#fff; --yazi:#191919; --soluk:#666; --cizgi:#e6e4de; --izgara:#efeee9;
+    --menu:#1f2a27; --menu-yazi:#c9d3cf; --vurgu:#2f5d50; --vurgu2:#e7efeb;
+    --seri1:#257de0; --seri2:#f47230; --seri1-acik:#84b9f3;
+    --negatif:#ec4647; --iyi:#1e7d3a; --uyari-bg:#fdf3e1; --uyari-cizgi:#ecd6a8; --hata-bg:#fbe9e6; --hata-cizgi:#efc3ba;
+  }
   * { box-sizing:border-box; }
   body { margin:0; font-family:-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--yazi); font-size:14px; }
-  header { padding:18px 24px; border-bottom:1px solid var(--cizgi); background:var(--kart); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
-  header h1 { margin:0; font-size:18px; }
-  main { max-width:1200px; margin:0 auto; padding:20px; }
-  .kart { background:var(--kart); border:1px solid var(--cizgi); border-radius:10px; padding:16px; margin-bottom:16px; }
+  .duzen { display:grid; grid-template-columns:230px 1fr; min-height:100vh; }
+  aside { background:var(--menu); color:var(--menu-yazi); padding:20px 12px; position:sticky; top:0; height:100vh; overflow-y:auto; }
+  aside .logo { color:#fff; font-weight:700; font-size:17px; padding:0 10px 4px; }
+  aside .alt { font-size:12px; padding:0 10px 18px; opacity:.7; }
+  aside a { display:flex; align-items:center; justify-content:space-between; gap:8px; color:var(--menu-yazi); text-decoration:none; padding:10px 12px; border-radius:8px; margin-bottom:2px; cursor:pointer; }
+  aside a:hover { background:rgba(255,255,255,.06); }
+  aside a.aktif { background:rgba(255,255,255,.12); color:#fff; font-weight:600; }
+  aside .sayac { background:#e0a43a; color:#1f1f1f; border-radius:10px; font-size:11px; padding:1px 7px; font-weight:700; }
+  aside .grup { font-size:11px; text-transform:uppercase; letter-spacing:.06em; opacity:.5; padding:16px 12px 6px; }
+  .menu-ac { display:none; }
+  .icerik { min-width:0; }
+  .ustbar { background:var(--kart); border-bottom:1px solid var(--cizgi); padding:12px 24px; display:flex; flex-wrap:wrap; gap:10px; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:5; }
+  .ustbar h1 { margin:0; font-size:18px; }
+  .tarihler { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  main { padding:20px 24px 60px; max-width:1320px; }
+  .sayfa { display:none; } .sayfa.aktif { display:block; }
+  .kart { background:var(--kart); border:1px solid var(--cizgi); border-radius:10px; padding:16px 18px; margin-bottom:16px; }
+  .kart h2 { margin:0 0 2px; font-size:15px; }
+  .kart .acik { color:var(--soluk); font-size:12px; margin:0 0 12px; }
+  .izgara2 { display:grid; grid-template-columns:3fr 2fr; gap:16px; }
+  .izgara2e { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .izgara2 > .kart, .izgara2e > .kart { margin:0; }
   .satir { display:flex; flex-wrap:wrap; gap:12px; align-items:flex-end; }
   label { display:flex; flex-direction:column; gap:4px; font-size:12px; color:var(--soluk); }
-  input { padding:8px 10px; border:1px solid var(--cizgi); border-radius:6px; font-size:14px; color:var(--yazi); }
+  input, select { padding:8px 10px; border:1px solid var(--cizgi); border-radius:6px; font-size:14px; color:var(--yazi); background:#fff; font-family:inherit; }
   input[type=number] { width:110px; }
   .onay { flex-direction:row; align-items:center; gap:6px; color:var(--yazi); font-size:14px; }
-  button { padding:9px 16px; border:0; border-radius:6px; background:var(--vurgu); color:#fff; font-size:14px; cursor:pointer; }
+  button { padding:8px 14px; border:0; border-radius:6px; background:var(--vurgu); color:#fff; font-size:14px; cursor:pointer; font-family:inherit; }
   button.ikincil { background:transparent; color:var(--vurgu); border:1px solid var(--vurgu); }
+  button.kucuk { padding:5px 10px; font-size:12px; }
+  button.sil { background:transparent; color:var(--negatif); border:0; padding:4px 6px; }
   button:disabled { opacity:.5; cursor:wait; }
-  .ozet { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:16px; }
-  .ozet .kart { margin:0; }
-  .ozet .etiket { font-size:12px; color:var(--soluk); }
-  .ozet .deger { font-size:22px; font-weight:600; margin-top:4px; font-variant-numeric:tabular-nums; }
+  .kpi { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-bottom:16px; }
+  .kpi .kart { margin:0; padding:14px 16px; }
+  .kpi .kart.ana { grid-column:span 2; background:var(--vurgu); color:#fff; border-color:var(--vurgu); }
+  .kpi .kart.ana .etiket, .kpi .kart.ana .alt-bilgi { color:rgba(255,255,255,.8); }
+  .kpi .kart.ana .deger { font-size:34px; }
+  .etiket { font-size:12px; color:var(--soluk); }
+  .deger { font-size:22px; font-weight:650; margin-top:4px; font-variant-numeric:tabular-nums; }
+  .alt-bilgi { font-size:12px; color:var(--soluk); margin-top:4px; }
   table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
   th, td { padding:7px 8px; border-bottom:1px solid var(--cizgi); text-align:right; white-space:nowrap; }
-  th { font-size:12px; color:var(--soluk); font-weight:500; cursor:pointer; position:sticky; top:0; background:var(--kart); }
-  th:nth-child(-n+4), td:nth-child(-n+4) { text-align:left; }
-  td.urun { max-width:260px; overflow:hidden; text-overflow:ellipsis; }
-  .tablo-kap { overflow:auto; max-height:600px; }
-  .neg { color:var(--kirmizi); } .poz { color:var(--yesil); }
-  .uyari { background:#fdf3e1; border:1px solid #eed9b0; padding:10px 12px; border-radius:8px; margin-bottom:12px; }
-  .hata { background:#fbe9e6; border-color:#f0c4bb; }
+  th { font-size:12px; color:var(--soluk); font-weight:500; position:sticky; top:0; background:var(--kart); z-index:1; }
+  th[data-k] { cursor:pointer; }
+  .sol { text-align:left; }
+  td.urun { max-width:280px; overflow:hidden; text-overflow:ellipsis; }
+  .tablo-kap { overflow:auto; max-height:620px; }
+  .neg { color:var(--negatif); } .poz { color:var(--iyi); }
+  .uyari { background:var(--uyari-bg); border:1px solid var(--uyari-cizgi); padding:10px 12px; border-radius:8px; margin-bottom:12px; }
+  .hata { background:var(--hata-bg); border-color:var(--hata-cizgi); }
+  .bilgi { background:var(--vurgu2); border-color:#cfdcd6; }
   .isaret { font-size:11px; color:#a26a00; margin-left:4px; }
-  .sekmeler { display:flex; gap:6px; margin-bottom:10px; }
+  .sekmeler { display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap; }
   .sekmeler button { background:transparent; color:var(--soluk); border:1px solid var(--cizgi); }
   .sekmeler button.aktif { background:var(--vurgu); color:#fff; border-color:var(--vurgu); }
   .kural { display:flex; gap:8px; margin-bottom:6px; }
   .kural input[type=text] { flex:1; min-width:140px; }
-  details summary { cursor:pointer; font-weight:600; }
-  small { color:var(--soluk); }
+  .not { color:var(--soluk); font-size:12px; }
+  #urunTablo input { width:92px; padding:5px 7px; text-align:right; }
+  #urunTablo input.degisti { border-color:var(--vurgu); background:var(--vurgu2); }
+  tr.bos td:first-child { box-shadow: inset 3px 0 0 #e0a43a; }
+  .hesap-sonuc { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-top:14px; }
+  .hesap-sonuc div { background:var(--bg); border-radius:8px; padding:10px; }
+  .yuzer { position:sticky; bottom:12px; display:flex; justify-content:flex-end; gap:8px; align-items:center; pointer-events:none; }
+  .yuzer > * { pointer-events:auto; }
+  .rozet { display:inline-block; font-size:11px; padding:2px 7px; border-radius:10px; background:var(--vurgu2); color:var(--vurgu); }
+  .rozet.sari { background:var(--uyari-bg); color:#8a5a00; }
+  .rozet.kirmizi { background:var(--hata-bg); color:#a3322f; }
+  .rozet.yesil { background:#e3f1e6; color:var(--iyi); }
+  .bos-durum { text-align:center; padding:40px 10px; color:var(--soluk); }
+  /* grafikler */
+  .grafik { position:relative; }
+  .grafik svg { display:block; width:100%; overflow:visible; }
+  .grafik text { font-size:11px; fill:var(--soluk); font-family:inherit; }
+  .ipucu { position:absolute; pointer-events:none; background:#191919; color:#fff; font-size:12px; padding:8px 10px; border-radius:6px; white-space:nowrap; opacity:0; transition:opacity .1s; z-index:3; line-height:1.5; }
+  .ipucu .nokta { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:6px; }
+  .lejant { display:flex; gap:16px; font-size:12px; color:var(--soluk); margin-bottom:6px; }
+  .lejant span::before { content:""; display:inline-block; width:10px; height:3px; border-radius:2px; margin-right:6px; vertical-align:middle; background:var(--c); }
+  .dokum-satir { display:grid; grid-template-columns:150px 1fr 110px; align-items:center; gap:10px; padding:5px 0; font-size:13px; }
+  .dokum-satir .bar { height:14px; background:var(--izgara); border-radius:3px; position:relative; }
+  .dokum-satir .bar i { position:absolute; top:0; bottom:0; border-radius:0 4px 4px 0; background:var(--seri1-acik); }
+  .dokum-satir.toplam .bar i { background:var(--seri1); }
+  .dokum-satir.net .bar i { background:var(--vurgu); }
+  .dokum-satir .tutar { text-align:right; font-variant-numeric:tabular-nums; }
+  .dokum-satir.net { font-weight:650; border-top:1px solid var(--cizgi); margin-top:4px; padding-top:9px; }
+  .minibar { display:inline-block; height:8px; border-radius:2px; vertical-align:middle; margin-right:6px; }
+  @media (max-width: 900px) {
+    .duzen { grid-template-columns:1fr; }
+    aside { position:fixed; left:0; top:0; z-index:20; width:240px; transform:translateX(-100%); transition:transform .2s; }
+    aside.acik { transform:none; box-shadow:0 0 0 100vmax rgba(0,0,0,.35); }
+    .menu-ac { display:inline-block; }
+    .izgara2, .izgara2e { grid-template-columns:1fr; }
+    .kpi .kart.ana { grid-column:1 / -1; }
+    .kpi .kart.ana .deger { font-size:28px; }
+    .dokum-satir { grid-template-columns:110px 1fr 100px; }
+    main { padding:16px 12px 60px; }
+    .ustbar { padding:10px 12px; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>Monereal Kârlılık Paneli</h1>
-  <small>Trendyol + monereal.com</small>
-</header>
-<main>
-  <div class="kart">
-    <div class="satir">
-      <label>Başlangıç <input type="date" id="bas"></label>
-      <label>Bitiş <input type="date" id="bit"></label>
-      <label class="onay"><input type="checkbox" id="k_trendyol" checked> Trendyol</label>
-      <label class="onay"><input type="checkbox" id="k_ticimax" checked> monereal.com</label>
-      <button id="hesaplaBtn">Hesapla</button>
-      <button class="ikincil" id="csvBtn" disabled>Excel'e aktar (CSV)</button>
-    </div>
-    <div class="satir" style="margin-top:8px">
-      <button class="ikincil" data-gun="0">Bugün</button>
-      <button class="ikincil" data-gun="7">Son 7 gün</button>
-      <button class="ikincil" data-gun="30">Son 30 gün</button>
-      <button class="ikincil" data-ay="1">Bu ay</button>
-    </div>
-  </div>
+<div class="duzen">
+  <aside id="menu">
+    <div class="logo">Monereal</div>
+    <div class="alt">Kârlılık paneli</div>
+    <a data-sayfa="ozet" class="aktif">Özet</a>
+    <a data-sayfa="siparisler">Siparişler</a>
+    <a data-sayfa="uyarilar">Kritik marj uyarıları <span class="sayac" id="uyariSayac" hidden></span></a>
+    <div class="grup">Fiyat ve maliyet</div>
+    <a data-sayfa="urunler">Ürünler ve fiyatlar</a>
+    <a data-sayfa="giderler">Giderler (reklam vb.)</a>
+    <div class="grup">Finans</div>
+    <a data-sayfa="hakedis">Hakediş kontrolü <span class="sayac" id="hakedisSayac" hidden></span></a>
+    <div class="grup">Sistem</div>
+    <a data-sayfa="ayarlar">Ayarlar</a>
+  </aside>
 
-  <div class="kart">
-    <details>
-      <summary>Maliyet ve kesinti ayarları</summary>
-      <p><small>Ürün adında, barkodunda veya stok kodunda geçen kelimeye göre maliyet eşleşir. Üstteki kural önce uygulanır. Maliyetler KDV'siz girilir. Ayarlar bu tarayıcıda saklanır.</small></p>
-      <div id="kurallar"></div>
-      <button class="ikincil" id="kuralEkle" style="margin-bottom:12px">+ Kural ekle</button>
-      <div class="satir">
-        <label>Eşleşmeyen ürün maliyeti (TL) <input type="number" id="varsayilan_maliyet" step="0.01"></label>
-        <label>Satış KDV oranı (%) <input type="number" id="satis_kdv_orani" step="1"></label>
-        <label>Trendyol kargo / sipariş (TL) <input type="number" id="trendyol_kargo" step="0.01"></label>
-        <label>Trendyol komisyon % (yedek) <input type="number" id="trendyol_komisyon_orani" step="0.1"></label>
-        <label>Site kargo / sipariş (TL) <input type="number" id="site_kargo" step="0.01"></label>
-        <label>Site ödeme komisyonu (%) <input type="number" id="site_odeme_komisyonu" step="0.1"></label>
+  <div class="icerik">
+    <div class="ustbar">
+      <div class="satir" style="align-items:center">
+        <button class="ikincil kucuk menu-ac" id="menuAc">☰</button>
+        <h1 id="baslik">Özet</h1>
       </div>
-      <p><small>Trendyol komisyonu, Trendyol'un hakediş kayıtlarından gerçek tutar olarak alınır. Kayıt henüz oluşmamış siparişlerde "yedek" oran kullanılır ve satırda ⚠ ile işaretlenir.</small></p>
-    </details>
-  </div>
-
-  <div id="mesajlar"></div>
-
-  <div class="ozet" id="ozet" hidden>
-    <div class="kart"><div class="etiket">Ciro (KDV dahil)</div><div class="deger" id="o_ciro"></div></div>
-    <div class="kart"><div class="etiket">Maliyet</div><div class="deger" id="o_maliyet"></div></div>
-    <div class="kart"><div class="etiket">Komisyon + kargo</div><div class="deger" id="o_kesinti"></div></div>
-    <div class="kart"><div class="etiket">Satış KDV'si</div><div class="deger" id="o_kdv"></div></div>
-    <div class="kart"><div class="etiket">Net kâr</div><div class="deger" id="o_kar"></div></div>
-    <div class="kart"><div class="etiket">Kâr marjı</div><div class="deger" id="o_marj"></div></div>
-  </div>
-
-  <div class="kart" id="sonuc" hidden>
-    <div class="sekmeler">
-      <button data-gorunum="siparis" class="aktif">Sipariş satırları</button>
-      <button data-gorunum="urun">Ürün bazında</button>
-      <button data-gorunum="gun">Gün bazında</button>
-      <button data-gorunum="kaynak">Kanal bazında</button>
+      <div class="tarihler" id="tarihBar">
+        <select id="hizliAralik">
+          <option value="bugun">Bugün</option><option value="7">Son 7 gün</option><option value="30">Son 30 gün</option>
+          <option value="buay" selected>Bu ay</option><option value="gecenay">Geçen ay</option><option value="ozel">Özel aralık</option>
+        </select>
+        <input type="date" id="bas"> <input type="date" id="bit">
+        <label class="onay"><input type="checkbox" id="k_trendyol" checked> Trendyol</label>
+        <label class="onay"><input type="checkbox" id="k_ticimax" checked> monereal.com</label>
+        <button id="yenileBtn">Yenile</button>
+      </div>
     </div>
-    <div class="tablo-kap"><table id="tablo"></table></div>
+
+    <main>
+      <div id="genelMesaj"></div>
+      <div id="mesajlar"></div>
+
+      <!-- ============ ÖZET ============ -->
+      <section class="sayfa aktif" id="s_ozet">
+        <div class="kpi">
+          <div class="kart ana"><div class="etiket">Net kâr (tüm giderler düşülmüş)</div><div class="deger" id="k_net">—</div><div class="alt-bilgi" id="k_net_alt"></div></div>
+          <div class="kart"><div class="etiket">Ciro (KDV dahil)</div><div class="deger" id="k_ciro">—</div><div class="alt-bilgi" id="k_ciro_alt"></div></div>
+          <div class="kart"><div class="etiket">Sipariş</div><div class="deger" id="k_siparis">—</div><div class="alt-bilgi" id="k_siparis_alt"></div></div>
+          <div class="kart"><div class="etiket">Ortalama sipariş kârı</div><div class="deger" id="k_ort">—</div><div class="alt-bilgi" id="k_ort_alt"></div></div>
+          <div class="kart"><div class="etiket">İade oranı</div><div class="deger" id="k_iade">—</div><div class="alt-bilgi" id="k_iade_alt"></div></div>
+        </div>
+        <div class="izgara2" style="margin-bottom:16px">
+          <div class="kart">
+            <h2>Günlük ciro ve kâr</h2>
+            <p class="acik">KDV dahil ciro ile sipariş kârı (reklam gibi genel giderler hariç)</p>
+            <div class="lejant"><span style="--c:var(--seri1)">Ciro</span><span style="--c:var(--seri2)">Kâr</span></div>
+            <div class="grafik" id="gunlukGrafik"></div>
+          </div>
+          <div class="kart">
+            <h2>Cirodan net kâra</h2>
+            <p class="acik">Her kalemin cirodaki payı</p>
+            <div id="dokum"></div>
+          </div>
+        </div>
+        <div class="izgara2e">
+          <div class="kart">
+            <h2>En çok kâr getiren ürünler</h2>
+            <p class="acik">Seçili dönemde toplam kâra göre</p>
+            <div id="enIyi"></div>
+          </div>
+          <div class="kart">
+            <h2>En az kâr getiren ürünler</h2>
+            <p class="acik">Zarar edenler önce</p>
+            <div id="enKotu"></div>
+          </div>
+        </div>
+        <div class="kart" style="margin-top:16px">
+          <h2>Kanal karşılaştırması</h2>
+          <div id="kanallar"></div>
+        </div>
+      </section>
+
+      <!-- ============ SİPARİŞLER ============ -->
+      <section class="sayfa" id="s_siparisler">
+        <div class="kart">
+          <div class="satir" style="justify-content:space-between;align-items:center;margin-bottom:10px">
+            <div class="sekmeler" id="gorunumler" style="margin:0">
+              <button data-gorunum="siparis" class="aktif">Sipariş satırları</button>
+              <button data-gorunum="urun">Ürün bazında</button>
+              <button data-gorunum="gun">Gün bazında</button>
+              <button data-gorunum="kaynak">Kanal bazında</button>
+            </div>
+            <div class="satir">
+              <input type="search" id="s_ara" placeholder="Sipariş / ürün ara…" style="width:200px">
+              <button class="ikincil" id="csvBtn">Excel'e aktar (CSV)</button>
+            </div>
+          </div>
+          <div class="tablo-kap"><table id="tablo"></table></div>
+        </div>
+      </section>
+
+      <!-- ============ UYARILAR ============ -->
+      <section class="sayfa" id="s_uyarilar">
+        <div class="kart">
+          <h2>Kritik marjın altındaki siparişler</h2>
+          <p class="acik" id="uyariAcik"></p>
+          <div class="tablo-kap" style="max-height:420px"><table id="uyariSiparis"></table></div>
+        </div>
+        <div class="kart">
+          <h2>Güncel fiyatıyla hedefin altında kalan ürünler</h2>
+          <p class="acik">"Ürünler ve fiyatlar"daki satış fiyatı ve maliyete göre. Önerilen fiyat, hedef marjı tutturan fiyattır.</p>
+          <div class="tablo-kap" style="max-height:420px"><table id="uyariUrun"></table></div>
+        </div>
+        <div class="kart">
+          <h2>Maliyeti girilmemiş satılan ürünler</h2>
+          <p class="acik">Bu ürünlerde kâr, varsayılan maliyetle hesaplandı.</p>
+          <div id="uyariMaliyet"></div>
+        </div>
+      </section>
+
+      <!-- ============ ÜRÜNLER ============ -->
+      <section class="sayfa" id="s_urunler">
+        <div class="kart">
+          <h2>Fiyat hesaplayıcı</h2>
+          <p class="acik">Bir fiyat yaz, o fiyattan satınca ne kazanacağını gör. Hedef marjı yazınca gereken satış fiyatını bulur.</p>
+          <div class="satir">
+            <label>Kanal <select id="h_kanal"><option value="Trendyol">Trendyol</option><option value="monereal.com">monereal.com</option></select></label>
+            <label>Ürün (isteğe bağlı) <select id="h_urun" style="max-width:240px"><option value="">— elle gir —</option></select></label>
+            <label>Satış fiyatı (KDV dahil) <input type="number" id="h_fiyat" step="0.01" value="1000"></label>
+            <label>Maliyet <input type="number" id="h_maliyet" step="0.01" value="550"></label>
+            <label>Komisyon % <input type="number" id="h_kom" step="0.1"></label>
+            <label>Kargo <input type="number" id="h_kargo" step="0.01"></label>
+            <label>Hizmet bedeli <input type="number" id="h_hizmet" step="0.01"></label>
+            <label>KDV % <input type="number" id="h_kdv" step="1"></label>
+            <label>Hedef marj % <input type="number" id="h_hedef" step="0.5"></label>
+          </div>
+          <div class="hesap-sonuc" id="h_sonuc"></div>
+        </div>
+        <div class="kart">
+          <div class="satir" style="justify-content:space-between">
+            <div>
+              <h2>Ürün maliyetleri ve satış fiyatları</h2>
+              <p class="acik" style="margin:0">Maliyeti girilen ürün, kelime kuralından önce gelir. Turuncu çizgili satırların maliyeti henüz girilmedi.</p>
+            </div>
+            <div class="satir">
+              <input type="search" id="u_ara" placeholder="Ürün ara…" style="width:180px">
+              <select id="u_filtre"><option value="">Tümü</option><option value="bos">Maliyeti girilmemiş</option><option value="kritik">Kritik marjın altında</option><option value="zarar">Zarar eden</option></select>
+              <button class="ikincil" id="u_trendyol">Trendyol'dan ürünleri çek</button>
+              <button class="ikincil" id="u_ekle">+ Ürün ekle</button>
+            </div>
+          </div>
+          <div class="tablo-kap" style="margin-top:12px"><table id="urunTablo"></table></div>
+          <p class="bos-durum" id="u_bos" hidden>Henüz ürün yok. "Trendyol'dan ürünleri çek"e bas; siparişlerdeki ürünler de buraya kendiliğinden eklenir.</p>
+        </div>
+        <div class="yuzer"><span id="u_degisiklik" class="rozet sari" hidden></span><button id="u_kaydet" disabled>Değişiklikleri kaydet</button></div>
+      </section>
+
+      <!-- ============ GİDERLER ============ -->
+      <section class="sayfa" id="s_giderler">
+        <div class="kart">
+          <h2>Gider ekle</h2>
+          <p class="acik">Siparişe bağlı olmayan giderler: Trendyol reklamları, ambalaj, sosyal medya reklamı vb. Özet ekranındaki net kârdan düşülür. Tutarı KDV hariç gir.</p>
+          <div class="satir">
+            <label>Tarih <input type="date" id="g_tarih"></label>
+            <label>Kategori <select id="g_kategori"><option>Reklam</option><option>Ambalaj</option><option>Fotoğraf / içerik</option><option>Yazılım / abonelik</option><option>Diğer</option></select></label>
+            <label>Kanal <select id="g_kanal"><option>Trendyol</option><option>monereal.com</option><option>Genel</option></select></label>
+            <label>Açıklama <input type="text" id="g_aciklama" placeholder="ör. Aralık ürün reklamları" style="width:240px"></label>
+            <label>Tutar (TL) <input type="number" id="g_tutar" step="0.01"></label>
+            <button id="g_ekle">Ekle</button>
+          </div>
+        </div>
+        <div class="kart">
+          <h2>Seçili dönemin giderleri</h2>
+          <div id="giderListe"></div>
+        </div>
+      </section>
+
+      <!-- ============ HAKEDİŞ ============ -->
+      <section class="sayfa" id="s_hakedis">
+        <div class="kpi" id="hakedisKpi"></div>
+        <div class="kart">
+          <div class="satir" style="justify-content:space-between;align-items:center">
+            <div>
+              <h2>Trendyol hakediş kontrolü</h2>
+              <p class="acik" style="margin:0">Her sipariş satırında Trendyol'un hakediş kaydı, sipariş tutarı ve beklenen komisyon oranıyla karşılaştırılır.</p>
+            </div>
+            <div class="satir">
+              <select id="hk_filtre"><option value="sorunlu">Sadece sorunlu</option><option value="">Tümü</option><option value="odenmedi">Ödenmemiş</option></select>
+              <button class="ikincil" id="hk_yukle">Kontrol et</button>
+            </div>
+          </div>
+          <div class="tablo-kap" style="margin-top:12px"><table id="hakedisTablo"></table></div>
+          <p class="bos-durum" id="hk_bos">Kontrol etmek için "Kontrol et"e bas.</p>
+        </div>
+      </section>
+
+      <!-- ============ AYARLAR ============ -->
+      <section class="sayfa" id="s_ayarlar">
+        <div class="kart">
+          <h2>Trendyol</h2>
+          <p class="acik">Tutarlar KDV hariç. Komisyon önce Trendyol'un hakediş kaydından gerçek tutar olarak alınır; kayıt yoksa ürüne özel oran, o da yoksa buradaki oran kullanılır.</p>
+          <div class="satir">
+            <label>Varsayılan komisyon % <input type="number" id="trendyol_komisyon_orani" step="0.1"></label>
+            <label>Kargo / sipariş <input type="number" id="trendyol_kargo" step="0.01"></label>
+            <label>Platform hizmet bedeli / sipariş <input type="number" id="trendyol_hizmet_bedeli" step="0.01"></label>
+          </div>
+        </div>
+        <div class="kart">
+          <h2>monereal.com</h2>
+          <div class="satir">
+            <label>Kargo / sipariş <input type="number" id="site_kargo" step="0.01"></label>
+            <label>Ödeme (sanal POS) komisyonu % <input type="number" id="site_odeme_komisyonu" step="0.1"></label>
+            <label class="onay"><input type="checkbox" id="site_stopaj"> Site satışlarından da stopaj kesiliyor</label>
+          </div>
+        </div>
+        <div class="kart">
+          <h2>Vergi, iade ve hedefler</h2>
+          <div class="satir">
+            <label>Satış KDV oranı % <input type="number" id="satis_kdv_orani" step="1"></label>
+            <label>Stopaj % <input type="number" id="stopaj_orani" step="0.1"></label>
+            <label class="onay"><input type="checkbox" id="stopaj_kardan_dus"> Stopajı kârdan düş</label>
+            <label>İade dönüş kargosu / sipariş <input type="number" id="iade_kargo" step="0.01"></label>
+            <label>Eşleşmeyen ürün maliyeti <input type="number" id="varsayilan_maliyet" step="0.01"></label>
+            <label>Hedef marj % <input type="number" id="hedef_marj" step="0.5"></label>
+            <label>Kritik marj % <input type="number" id="kritik_marj" step="0.5"></label>
+            <label>Hakediş gecikme uyarısı (gün) <input type="number" id="hakedis_gecikme_gun" step="1"></label>
+          </div>
+          <p class="acik" style="margin-top:10px">Stopaj, pazaryerinin KDV hariç satış üzerinden kestiği vergidir ve yıl sonunda gelir/kurumlar vergisinden mahsup edilir. Mahsup edebiliyorsan "kârdan düş" kutusunu kaldırabilirsin.</p>
+        </div>
+        <div class="kart">
+          <h2>Kelime kuralları</h2>
+          <p class="acik">Maliyeti girilmemiş ürünlerde, ürün adında bu kelime geçiyorsa bu maliyet kullanılır. Üstteki kural önce uygulanır.</p>
+          <div id="kurallar"></div>
+          <button class="ikincil kucuk" id="kuralEkle">+ Kural ekle</button>
+        </div>
+        <div class="satir" style="margin-bottom:16px"><button id="ayarKaydet">Ayarları kaydet</button><span id="ayarDurum" class="not"></span></div>
+        <div class="kart">
+          <h2>Yedek</h2>
+          <p class="acik">Ürün maliyetlerini, giderleri ve ayarları bir dosyaya indir; gerekirse geri yükle.</p>
+          <div class="satir">
+            <a href="/api/yedek"><button class="ikincil">Yedeği indir</button></a>
+            <button class="ikincil" type="button" onclick="document.getElementById('yedekDosya').click()">Yedeği geri yükle</button>
+            <input type="file" id="yedekDosya" accept=".json" hidden>
+          </div>
+        </div>
+      </section>
+    </main>
   </div>
-</main>
+</div>
 
 <script>
-const VARSAYILAN = {
-  kurallar: [{anahtar:"takım", maliyet:550}, {anahtar:"eşofman alt", maliyet:200}],
-  varsayilan_maliyet: 0, satis_kdv_orani: 10, trendyol_kargo: 100,
-  trendyol_komisyon_orani: 0, site_kargo: 100, site_odeme_komisyonu: 0,
-};
-const ALANLAR = ["varsayilan_maliyet","satis_kdv_orani","trendyol_kargo","trendyol_komisyon_orani","site_kargo","site_odeme_komisyonu"];
-const tl = n => (n ?? 0).toLocaleString("tr-TR", {minimumFractionDigits:2, maximumFractionDigits:2}) + " ₺";
 const $ = id => document.getElementById(id);
-let satirlar = [], gorunum = "siparis", siralama = null;
+const tl = n => (n ?? 0).toLocaleString("tr-TR", {minimumFractionDigits:2, maximumFractionDigits:2}) + " ₺";
+const tlk = n => { const a = Math.abs(n); const s = a >= 1e6 ? (n/1e6).toLocaleString("tr-TR",{maximumFractionDigits:1})+" mn" : a >= 1e3 ? (n/1e3).toLocaleString("tr-TR",{maximumFractionDigits:1})+" bin" : Math.round(n).toLocaleString("tr-TR"); return s + " ₺"; };
+const yuzde = n => "%" + (isFinite(n) ? n.toLocaleString("tr-TR", {maximumFractionDigits:1}) : "—");
+const kacis = s => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
+const sayi = v => v === "" || v === null || v === undefined ? null : (isNaN(parseFloat(v)) ? null : parseFloat(v));
+const gunAdi = s => new Date(s + "T12:00").toLocaleDateString("tr-TR", {day:"numeric", month:"short"});
+const SAYI_AYAR = ["varsayilan_maliyet","satis_kdv_orani","trendyol_kargo","trendyol_komisyon_orani","site_kargo","site_odeme_komisyonu","hedef_marj","kritik_marj","trendyol_hizmet_bedeli","iade_kargo","stopaj_orani","hakedis_gecikme_gun"];
+const ONAY_AYAR = ["stopaj_kardan_dus","site_stopaj"];
+const BASLIK = {ozet:"Özet", siparisler:"Siparişler", uyarilar:"Kritik marj uyarıları", urunler:"Ürünler ve fiyatlar", giderler:"Giderler", hakedis:"Hakediş kontrolü", ayarlar:"Ayarlar"};
+let AYAR = {}, URUNLER = [], DEGISEN = new Map(), VERI = null, HAKEDIS = null;
+let gorunum = "siparis", siralama = null, aktifSayfa = "ozet";
 
-function ayarOku() {
-  try { return {...VARSAYILAN, ...JSON.parse(localStorage.getItem("karlilik_ayar") || "{}")}; }
-  catch { return {...VARSAYILAN}; }
+async function api(yol, secenek = {}) {
+  const r = await fetch(yol, {headers:{"Content-Type":"application/json"}, ...secenek});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : (d.detail ? JSON.stringify(d.detail) : "Hata " + r.status));
+  return d;
 }
-function ayarYaz(a) { try { localStorage.setItem("karlilik_ayar", JSON.stringify(a)); } catch {} }
+function mesaj(kap, t, tur = "") { const d = document.createElement("div"); d.className = "uyari " + tur; d.textContent = t; $(kap).appendChild(d); }
 
-function ayarlariGoster() {
-  const a = ayarOku();
-  ALANLAR.forEach(k => $(k).value = a[k]);
-  $("kurallar").innerHTML = "";
-  a.kurallar.forEach(kuralSatiri);
+// ================= Menü =================
+function sayfaAc(ad) {
+  if (aktifSayfa === "urunler" && ad !== "urunler" && DEGISEN.size && !confirm("Kaydedilmemiş ürün değişiklikleri var. Yine de çıkılsın mı?")) return;
+  aktifSayfa = ad;
+  document.querySelectorAll("aside a").forEach(a => a.classList.toggle("aktif", a.dataset.sayfa === ad));
+  document.querySelectorAll(".sayfa").forEach(s => s.classList.toggle("aktif", s.id === "s_" + ad));
+  $("baslik").textContent = BASLIK[ad];
+  $("tarihBar").style.visibility = ["urunler","ayarlar"].includes(ad) ? "hidden" : "visible";
+  $("menu").classList.remove("acik");
+  if (ad === "urunler") urunleriYukle();
+  if (ad === "giderler") giderCiz();
+  if (ad === "uyarilar") uyariCiz();
+  if (ad === "siparisler") tabloCiz();
+  if (ad === "hakedis" && !HAKEDIS) hakedisYukle();
+  history.replaceState(null, "", "#" + ad);
 }
-function kuralSatiri(k = {anahtar:"", maliyet:0}) {
-  const d = document.createElement("div");
-  d.className = "kural";
-  d.innerHTML = `<input type="text" placeholder="ör. takım" value="${(k.anahtar||"").replace(/"/g,"&quot;")}">
-    <input type="number" step="0.01" value="${k.maliyet}"> <button class="ikincil">Sil</button>`;
-  d.querySelector("button").onclick = () => { d.remove(); ayarKaydet(); };
-  d.querySelectorAll("input").forEach(i => i.onchange = ayarKaydet);
-  $("kurallar").appendChild(d);
+document.querySelectorAll("aside a").forEach(a => a.onclick = () => sayfaAc(a.dataset.sayfa));
+$("menuAc").onclick = () => $("menu").classList.toggle("acik");
+
+// ================= Tarih aralığı =================
+const tarihStr = d => d.toLocaleDateString("sv-SE");
+function aralikAyarla(tip) {
+  const b = new Date(); let bas = new Date(b), bit = new Date(b);
+  if (tip === "7") bas.setDate(b.getDate() - 6);
+  else if (tip === "30") bas.setDate(b.getDate() - 29);
+  else if (tip === "buay") bas = new Date(b.getFullYear(), b.getMonth(), 1);
+  else if (tip === "gecenay") { bas = new Date(b.getFullYear(), b.getMonth()-1, 1); bit = new Date(b.getFullYear(), b.getMonth(), 0); }
+  if (tip !== "ozel") { $("bas").value = tarihStr(bas); $("bit").value = tarihStr(bit); }
 }
-function ayarKaydet() {
-  const a = {kurallar: [...document.querySelectorAll(".kural")].map(d => {
-    const [t, n] = d.querySelectorAll("input"); return {anahtar: t.value.trim(), maliyet: parseFloat(n.value) || 0};
-  }).filter(k => k.anahtar)};
-  ALANLAR.forEach(k => a[k] = parseFloat($(k).value) || 0);
-  ayarYaz(a);
-  return a;
+$("hizliAralik").onchange = () => { aralikAyarla($("hizliAralik").value); if ($("hizliAralik").value !== "ozel") veriYukle(); };
+["bas","bit"].forEach(id => $(id).onchange = () => { $("hizliAralik").value = "ozel"; veriYukle(); });
+["k_trendyol","k_ticimax"].forEach(id => $(id).onchange = () => veriYukle());
+$("yenileBtn").onclick = () => veriYukle(true);
+
+// ================= Formüller =================
+// kâr = fiyat/(1+kdv) − maliyet − fiyat×komisyon − kargo − hizmet − (stopaj)
+function kanalVarsayilan(kanal) {
+  return kanal === "Trendyol"
+    ? {kom: AYAR.trendyol_komisyon_orani, kargo: AYAR.trendyol_kargo, hizmet: AYAR.trendyol_hizmet_bedeli, stopaj: AYAR.stopaj_kardan_dus ? AYAR.stopaj_orani : 0}
+    : {kom: AYAR.site_odeme_komisyonu, kargo: AYAR.site_kargo, hizmet: 0, stopaj: AYAR.stopaj_kardan_dus && AYAR.site_stopaj ? AYAR.stopaj_orani : 0};
+}
+function karHesapla({fiyat, maliyet, kom, kargo, hizmet = 0, kdv, stopaj = 0}) {
+  const net = fiyat / (1 + kdv/100), komTutar = fiyat * kom/100, stopajTutar = net * stopaj/100;
+  const kar = net - maliyet - komTutar - kargo - hizmet - stopajTutar;
+  return {net, kdvTutar: fiyat - net, komTutar, stopajTutar, kar, marj: fiyat ? kar/fiyat*100 : 0};
+}
+function hedefFiyat({maliyet, kom, kargo, hizmet = 0, kdv, stopaj = 0, hedef}) {
+  const bolen = (1 - stopaj/100)/(1 + kdv/100) - kom/100 - hedef/100;
+  return bolen > 0 ? (maliyet + kargo + hizmet) / bolen : NaN;
+}
+function urunParam(u) {
+  const v = kanalVarsayilan(u.kaynak === "monereal.com" ? "monereal.com" : "Trendyol");
+  return {maliyet: u.maliyet ?? 0, kom: u.komisyon_orani ?? v.kom, kargo: v.kargo, hizmet: v.hizmet, stopaj: v.stopaj, kdv: AYAR.satis_kdv_orani};
 }
 
-function tarihStr(d) { return d.toLocaleDateString("sv-SE"); }
-function aralikAyarla(gun, ay) {
-  const bugun = new Date();
-  $("bit").value = tarihStr(bugun);
-  if (ay) $("bas").value = tarihStr(new Date(bugun.getFullYear(), bugun.getMonth(), 1));
-  else { const b = new Date(bugun); b.setDate(b.getDate() - gun); $("bas").value = tarihStr(b); }
-}
-
-async function hesapla() {
-  const a = ayarKaydet();
+// ================= Veri =================
+async function veriYukle(yenile = false) {
   const kaynaklar = [];
   if ($("k_trendyol").checked) kaynaklar.push("trendyol");
   if ($("k_ticimax").checked) kaynaklar.push("ticimax");
-  $("hesaplaBtn").disabled = true; $("hesaplaBtn").textContent = "Veriler çekiliyor…";
+  $("yenileBtn").disabled = true; $("yenileBtn").textContent = "Yükleniyor…";
   $("mesajlar").innerHTML = "";
+  HAKEDIS = null;
   try {
-    const r = await fetch("/api/hesapla", {method:"POST", headers:{"Content-Type":"application/json"},
-      body: JSON.stringify({baslangic:$("bas").value, bitis:$("bit").value, kaynaklar, ...a})});
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.detail ? (typeof d.detail === "string" ? d.detail : JSON.stringify(d.detail)) : r.status);
-    satirlar = d.satirlar;
-    d.hatalar.forEach(h => mesaj(h, true));
-    const eslesmeyen = new Set(satirlar.filter(s => !s.maliyet_eslesti).map(s => s.urun));
-    if (eslesmeyen.size) mesaj(`Maliyet kuralı bulunamayan ${eslesmeyen.size} ürün var, bunlarda "eşleşmeyen ürün maliyeti" kullanıldı: ${[...eslesmeyen].slice(0,5).join(", ")}${eslesmeyen.size>5?"…":""}`);
-    const tahmini = satirlar.filter(s => s.kaynak === "Trendyol" && s.komisyon_tahmini).length;
-    if (tahmini) mesaj(`${tahmini} Trendyol satırında hakediş kaydı henüz oluşmadığı için komisyon "yedek oran" (%${a.trendyol_komisyon_orani}) ile hesaplandı (⚠). ${a.trendyol_komisyon_orani ? "" : "Yedek oran 0 olduğu için bu satırların kârı olduğundan yüksek görünür; ayarlardan kategorinin komisyon oranını gir."}`);
-    if (!satirlar.length && !d.hatalar.length) mesaj("Bu tarih aralığında sipariş bulunamadı.");
-    goster();
-  } catch (e) { mesaj("Hata: " + e.message, true); }
-  finally { $("hesaplaBtn").disabled = false; $("hesaplaBtn").textContent = "Hesapla"; }
+    VERI = await api("/api/hesapla", {method:"POST", body: JSON.stringify({baslangic:$("bas").value, bitis:$("bit").value, kaynaklar, yenile})});
+    AYAR = VERI.ayar;
+    VERI.hatalar.forEach(h => mesaj("mesajlar", h, "hata"));
+    const tahmini = VERI.satirlar.filter(s => s.kaynak === "Trendyol" && s.komisyon_tahmini).length;
+    if (tahmini && !AYAR.trendyol_komisyon_orani) mesaj("mesajlar", `${tahmini} Trendyol satırında hakediş kaydı henüz oluşmadı ve varsayılan komisyon oranı 0. Ayarlar'dan kategorinin komisyon oranını gir, yoksa bu satırların kârı olduğundan yüksek görünür.`);
+    if (!AYAR.trendyol_hizmet_bedeli && kaynaklar.includes("trendyol")) mesaj("mesajlar", "Trendyol platform hizmet bedeli 0 girilmiş. Trendyol faturandaki sipariş başı tutarı Ayarlar'a girersen kâr daha doğru çıkar.", "bilgi");
+    tumunuCiz();
+  } catch (e) { mesaj("mesajlar", "Hata: " + e.message, "hata"); }
+  finally { $("yenileBtn").disabled = false; $("yenileBtn").textContent = "Yenile"; }
 }
-function mesaj(t, hata) {
-  const d = document.createElement("div"); d.className = "uyari" + (hata ? " hata" : ""); d.textContent = t;
-  $("mesajlar").appendChild(d);
-}
-
+function satislar() { return VERI ? VERI.satirlar : []; }
 function topla(liste) {
-  const t = {adet:0, satis_kdv_dahil:0, satis_kdv_haric:0, kdv:0, maliyet:0, komisyon:0, kargo:0, kar:0, siparis:new Set()};
-  liste.forEach(s => { ["adet","satis_kdv_dahil","satis_kdv_haric","kdv","maliyet","komisyon","kargo","kar"].forEach(k => t[k] += s[k]); t.siparis.add(s.kaynak+s.siparis_no); });
+  const t = {adet:0, satis_kdv_dahil:0, satis_kdv_haric:0, kdv:0, maliyet:0, komisyon:0, kargo:0, hizmet:0, stopaj:0, kar:0};
+  const sip = new Set(), iadeSip = new Set();
+  liste.forEach(s => { Object.keys(t).forEach(k => t[k] += s[k] || 0); sip.add(s.kaynak+s.siparis_no); if (s.iade) iadeSip.add(s.kaynak+s.siparis_no); });
+  t.siparis_sayisi = sip.size; t.iade_sayisi = iadeSip.size;
   t.marj = t.satis_kdv_dahil ? t.kar / t.satis_kdv_dahil * 100 : 0;
   return t;
 }
-function grupla(anahtarFn) {
-  const g = {};
-  satirlar.forEach(s => (g[anahtarFn(s)] ??= []).push(s));
-  return Object.entries(g).map(([k, l]) => ({ad:k, ...topla(l), siparis_sayisi: topla(l).siparis.size}));
+function grupla(liste, fn) {
+  const g = {}; liste.forEach(s => (g[fn(s)] ??= []).push(s));
+  return Object.entries(g).map(([k, l]) => ({ad:k, ...topla(l)}));
+}
+function tumunuCiz() { ozetCiz(); uyariSay(); if (aktifSayfa === "siparisler") tabloCiz(); if (aktifSayfa === "uyarilar") uyariCiz(); if (aktifSayfa === "giderler") giderCiz(); }
+
+// ================= Özet =================
+function ozetCiz() {
+  const s = satislar(), t = topla(s);
+  const genelGider = (VERI?.giderler || []).reduce((a, g) => a + g.tutar, 0);
+  const net = t.kar - genelGider;
+  $("k_net").textContent = tl(net);
+  $("k_net_alt").textContent = `Net marj ${yuzde(t.satis_kdv_dahil ? net / t.satis_kdv_dahil * 100 : 0)}` + (genelGider ? ` · ${tl(genelGider)} genel gider düşüldü` : "");
+  $("k_ciro").textContent = tl(t.satis_kdv_dahil);
+  $("k_ciro_alt").textContent = `KDV hariç ${tl(t.satis_kdv_haric)}`;
+  const satisSip = t.siparis_sayisi - t.iade_sayisi;
+  $("k_siparis").textContent = t.siparis_sayisi.toLocaleString("tr-TR");
+  $("k_siparis_alt").textContent = `${t.adet.toLocaleString("tr-TR")} ürün · ort. sepet ${tl(satisSip ? t.satis_kdv_dahil / satisSip : 0)}`;
+  $("k_ort").textContent = tl(satisSip ? t.kar / satisSip : 0);
+  $("k_ort_alt").textContent = `Sipariş marjı ${yuzde(t.marj)}`;
+  $("k_iade").textContent = yuzde(t.siparis_sayisi ? t.iade_sayisi / t.siparis_sayisi * 100 : 0);
+  $("k_iade_alt").textContent = `${t.iade_sayisi} iade siparişi`;
+  gunlukGrafik(s);
+  dokumCiz(t, genelGider, net);
+  urunSiralama(s);
+  kanalCiz(s);
 }
 
-function goster() {
-  const t = topla(satirlar);
-  $("ozet").hidden = $("sonuc").hidden = !satirlar.length;
-  $("csvBtn").disabled = !satirlar.length;
-  $("o_ciro").textContent = tl(t.satis_kdv_dahil);
-  $("o_maliyet").textContent = tl(t.maliyet);
-  $("o_kesinti").textContent = tl(t.komisyon + t.kargo);
-  $("o_kdv").textContent = tl(t.kdv);
-  $("o_kar").textContent = tl(t.kar);
-  $("o_kar").className = "deger " + (t.kar < 0 ? "neg" : "poz");
-  $("o_marj").textContent = "%" + t.marj.toFixed(1);
-  tabloCiz();
+function gunlukGrafik(s) {
+  const kap = $("gunlukGrafik");
+  // seçili aralıktaki tüm günler (boş günler 0)
+  const gunler = [];
+  for (let d = new Date($("bas").value + "T12:00"); tarihStr(d) <= $("bit").value; d.setDate(d.getDate()+1)) gunler.push(tarihStr(d));
+  const g = Object.fromEntries(grupla(s, x => x.tarih).map(x => [x.ad, x]));
+  const veri = gunler.map(d => ({gun:d, ciro: g[d]?.satis_kdv_dahil || 0, kar: g[d]?.kar || 0}));
+  if (!s.length) { kap.innerHTML = `<p class="bos-durum">Bu dönemde sipariş yok.</p>`; return; }
+  const W = kap.clientWidth || 640, H = 260, sol = 56, sag = 44, ust = 10, alt = 26;
+  const ymax = Math.max(1, ...veri.map(v => v.ciro), ...veri.map(v => v.kar));
+  const ymin = Math.min(0, ...veri.map(v => v.kar));
+  const adim = guzelAdim((ymax - ymin) / 4);
+  const yUst = Math.ceil(ymax / adim) * adim, yAlt = Math.floor(ymin / adim) * adim;
+  const x = i => sol + (veri.length === 1 ? (W - sol - sag)/2 : i * (W - sol - sag) / (veri.length - 1));
+  const y = v => ust + (yUst - v) / (yUst - yAlt) * (H - ust - alt);
+  let svg = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Günlük ciro ve kâr grafiği">`;
+  for (let v = yAlt; v <= yUst + 1e-9; v += adim) svg += `<line x1="${sol}" x2="${W-sag}" y1="${y(v)}" y2="${y(v)}" stroke="${v===0?"#c9c7c0":"var(--izgara)"}" stroke-width="1"/><text x="${sol-8}" y="${y(v)+4}" text-anchor="end">${tlk(v)}</text>`;
+  const etiketAdim = Math.ceil(veri.length / Math.max(1, Math.floor((W - sol - sag) / 60)));
+  veri.forEach((v, i) => { if (i % etiketAdim === 0) svg += `<text x="${x(i)}" y="${H-6}" text-anchor="middle">${gunAdi(v.gun)}</text>`; });
+  const yol = k => veri.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v[k]).toFixed(1)}`).join("");
+  svg += `<path d="${yol("ciro")}" fill="none" stroke="var(--seri1)" stroke-width="2" stroke-linejoin="round"/>`;
+  svg += `<path d="${yol("kar")}" fill="none" stroke="var(--seri2)" stroke-width="2" stroke-linejoin="round"/>`;
+  if (veri.length <= 45) veri.forEach((v, i) => { svg += `<circle cx="${x(i)}" cy="${y(v.ciro)}" r="2.5" fill="var(--seri1)"/><circle cx="${x(i)}" cy="${y(v.kar)}" r="2.5" fill="var(--seri2)"/>`; });
+  // uçlara doğrudan etiket
+  const son = veri.length - 1, yc = y(veri[son].ciro), yk = y(veri[son].kar), ayrik = Math.abs(yc - yk) > 14;
+  if (ayrik) svg += `<text x="${x(son)+6}" y="${yc+4}" style="fill:var(--yazi)">Ciro</text><text x="${x(son)+6}" y="${yk+4}" style="fill:var(--yazi)">Kâr</text>`;
+  svg += `<line id="gCizgi" y1="${ust}" y2="${H-alt}" stroke="#999" stroke-width="1" stroke-dasharray="3 3" opacity="0"/>`;
+  svg += `<rect x="${sol}" y="${ust}" width="${W-sol-sag}" height="${H-ust-alt}" fill="transparent" id="gAlan"/></svg><div class="ipucu" id="gIpucu"></div>`;
+  kap.innerHTML = svg;
+  const alan = kap.querySelector("#gAlan"), cizgi = kap.querySelector("#gCizgi"), ip = kap.querySelector("#gIpucu"), svgEl = kap.querySelector("svg");
+  alan.onmousemove = e => {
+    const r = svgEl.getBoundingClientRect(), mx = (e.clientX - r.left) * W / r.width;
+    const i = Math.max(0, Math.min(veri.length-1, Math.round((mx - sol) / ((W - sol - sag) / Math.max(1, veri.length-1)))));
+    const v = veri[i];
+    cizgi.setAttribute("x1", x(i)); cizgi.setAttribute("x2", x(i)); cizgi.setAttribute("opacity", 1);
+    ip.innerHTML = `<b>${new Date(v.gun+"T12:00").toLocaleDateString("tr-TR",{weekday:"short", day:"numeric", month:"long"})}</b><br><span class="nokta" style="background:var(--seri1)"></span>Ciro ${tl(v.ciro)}<br><span class="nokta" style="background:var(--seri2)"></span>Kâr ${tl(v.kar)}`;
+    ip.style.opacity = 1;
+    const px = x(i) * r.width / W;
+    ip.style.left = (px > r.width - 180 ? px - ip.offsetWidth - 12 : px + 12) + "px"; ip.style.top = "10px";
+  };
+  alan.onmouseleave = () => { ip.style.opacity = 0; cizgi.setAttribute("opacity", 0); };
+}
+function guzelAdim(ham) {
+  const us = Math.pow(10, Math.floor(Math.log10(ham || 1))), o = ham / us;
+  return (o <= 1 ? 1 : o <= 2 ? 2 : o <= 2.5 ? 2.5 : o <= 5 ? 5 : 10) * us;
 }
 
+function dokumCiz(t, genelGider, net) {
+  if (!t.satis_kdv_dahil) { $("dokum").innerHTML = `<p class="bos-durum">Veri yok.</p>`; return; }
+  const kalemler = [
+    ["Ciro (KDV dahil)", t.satis_kdv_dahil, "toplam"],
+    ["Satış KDV'si", -t.kdv], ["Ürün maliyeti", -t.maliyet], ["Komisyon", -t.komisyon],
+    ["Kargo (iade dahil)", -t.kargo], ["Hizmet bedeli", -t.hizmet],
+  ];
+  if (AYAR.stopaj_kardan_dus) kalemler.push(["Stopaj", -t.stopaj]);
+  if (genelGider) kalemler.push(["Reklam ve diğer", -genelGider]);
+  kalemler.push(["Net kâr", net, "net"]);
+  const maks = t.satis_kdv_dahil;
+  $("dokum").innerHTML = kalemler.filter(k => k[2] || Math.abs(k[1]) > 0.005).map(([ad, v, tur]) => {
+    const g = Math.min(100, Math.abs(v) / maks * 100);
+    return `<div class="dokum-satir ${tur||""}" title="${ad}: ${tl(v)} (cironun ${yuzde(Math.abs(v)/maks*100)})">
+      <span>${ad}</span><span class="bar"><i style="left:0;width:${g}%;${v<0&&tur==="net"?"background:var(--negatif)":""}"></i></span>
+      <span class="tutar ${tur==="net" ? (v<0?"neg":"poz") : ""}">${tl(v)}<br><small class="not">${yuzde(Math.abs(v)/maks*100)}</small></span></div>`;
+  }).join("");
+}
+
+function urunSiralama(s) {
+  const satis = s.filter(x => !x.iade);
+  const g = grupla(satis, x => x.urun);
+  const maks = Math.max(1, ...g.map(x => Math.abs(x.kar)));
+  const tablo = liste => liste.length ? `<table><thead><tr><th class="sol">Ürün</th><th>Adet</th><th>Kâr</th><th>Marj</th></tr></thead><tbody>${liste.map(x => `
+    <tr><td class="sol urun" title="${kacis(x.ad)}">${kacis(x.ad)}</td><td>${x.adet}</td>
+    <td><span class="minibar" style="width:${Math.max(2, Math.abs(x.kar)/maks*60)}px;background:${x.kar<0?"var(--negatif)":"var(--seri1)"}"></span><span class="${x.kar<0?"neg":""}">${tl(x.kar)}</span></td>
+    <td>${yuzde(x.marj)}</td></tr>`).join("")}</tbody></table>` : `<p class="bos-durum">Veri yok.</p>`;
+  $("enIyi").innerHTML = tablo([...g].sort((a,b) => b.kar - a.kar).slice(0, 6));
+  $("enKotu").innerHTML = tablo([...g].sort((a,b) => a.kar - b.kar).slice(0, 6));
+}
+
+function kanalCiz(s) {
+  const g = grupla(s, x => x.kaynak);
+  if (!g.length) { $("kanallar").innerHTML = `<p class="bos-durum">Veri yok.</p>`; return; }
+  const maks = Math.max(...g.map(x => x.satis_kdv_dahil), 1);
+  $("kanallar").innerHTML = `<table><thead><tr><th class="sol">Kanal</th><th class="sol">Ciro</th><th>Sipariş</th><th>Maliyet</th><th>Komisyon</th><th>Kargo</th><th>Kâr</th><th>Marj</th><th>İade</th></tr></thead><tbody>${g.map(x => `
+    <tr><td class="sol"><b>${kacis(x.ad)}</b></td>
+    <td class="sol"><span class="minibar" style="width:${x.satis_kdv_dahil/maks*140}px;background:var(--seri1)"></span>${tl(x.satis_kdv_dahil)}</td>
+    <td>${x.siparis_sayisi}</td><td>${tl(x.maliyet)}</td><td>${tl(x.komisyon)}</td><td>${tl(x.kargo)}</td>
+    <td class="${x.kar<0?"neg":"poz"}">${tl(x.kar)}</td><td>${yuzde(x.marj)}</td><td>${yuzde(x.siparis_sayisi ? x.iade_sayisi/x.siparis_sayisi*100 : 0)}</td></tr>`).join("")}</tbody></table>`;
+}
+
+// ================= Siparişler =================
 function tabloCiz() {
+  const ara = $("s_ara").value.toLocaleLowerCase("tr");
+  const kaynak = satislar().filter(s => !ara || (s.siparis_no + " " + s.urun + " " + s.kod).toLocaleLowerCase("tr").includes(ara));
   let kolonlar, veri;
-  const para = ["satis_kdv_dahil","kdv","maliyet","komisyon","kargo","kar"];
+  const para = ["satis_kdv_dahil","kdv","maliyet","komisyon","kargo","hizmet","stopaj","kar"];
+  const ortak = [["satis_kdv_dahil","Satış"],["kdv","KDV"],["maliyet","Maliyet"],["komisyon","Komisyon"],["kargo","Kargo"],["hizmet","Hizmet"],["stopaj","Stopaj"],["kar","Kâr"],["marj","Marj"]];
   if (gorunum === "siparis") {
-    kolonlar = [["tarih","Tarih"],["kaynak","Kanal"],["siparis_no","Sipariş"],["urun","Ürün"],["adet","Adet"],
-      ["satis_kdv_dahil","Satış"],["kdv","KDV"],["maliyet","Maliyet"],["komisyon","Komisyon"],["kargo","Kargo"],["kar","Kâr"],["marj","Marj %"]];
-    veri = satirlar;
+    kolonlar = [["tarih","Tarih"],["kaynak","Kanal"],["siparis_no","Sipariş"],["urun","Ürün"],["adet","Adet"], ...ortak];
+    veri = kaynak;
   } else {
     const fn = {urun: s => s.urun, gun: s => s.tarih, kaynak: s => s.kaynak}[gorunum];
-    const baslik = {urun:"Ürün", gun:"Gün", kaynak:"Kanal"}[gorunum];
-    kolonlar = [["ad",baslik],["siparis_sayisi","Sipariş"],["_b1",""],["_b2",""],["adet","Adet"],
-      ["satis_kdv_dahil","Satış"],["kdv","KDV"],["maliyet","Maliyet"],["komisyon","Komisyon"],["kargo","Kargo"],["kar","Kâr"],["marj","Marj %"]];
-    veri = grupla(fn);
+    kolonlar = [["ad",{urun:"Ürün", gun:"Gün", kaynak:"Kanal"}[gorunum]],["siparis_sayisi","Sipariş"],["adet","Adet"], ...ortak];
+    veri = grupla(kaynak, fn);
     if (!siralama) veri.sort((a,b) => gorunum === "gun" ? b.ad.localeCompare(a.ad) : b.kar - a.kar);
   }
-  if (siralama) {
-    const [k, yon] = siralama;
-    veri = [...veri].sort((a,b) => (typeof a[k] === "number" ? a[k]-b[k] : String(a[k]).localeCompare(String(b[k]))) * yon);
-  }
+  if (siralama) { const [k, yon] = siralama; veri = [...veri].sort((a,b) => (typeof a[k] === "number" ? a[k]-b[k] : String(a[k]).localeCompare(String(b[k]), "tr")) * yon); }
+  const solKol = ["tarih","kaynak","siparis_no","urun","ad"];
   const fmt = (s, k) => {
     const v = s[k];
-    if (k.startsWith("_b")) return "";
-    if (k === "marj") return v.toFixed(1);
+    if (k === "marj") return s.iade ? "" : yuzde(v);
     if (para.includes(k)) {
       let h = tl(v);
       if (k === "kar") h = `<span class="${v<0?"neg":"poz"}">${h}</span>`;
-      if (k === "komisyon" && s.komisyon_tahmini) h += `<span class="isaret" title="Tahmini (yedek oran)">⚠</span>`;
-      if (k === "maliyet" && s.maliyet_eslesti === false) h += `<span class="isaret" title="Maliyet kuralı bulunamadı">⚠</span>`;
+      if (k === "komisyon" && s.komisyon_tahmini) h += `<span class="isaret" title="Tahmini oran">⚠</span>`;
+      if (k === "maliyet" && s.maliyet_kaynagi === "yok") h += `<span class="isaret" title="Maliyet girilmemiş">⚠</span>`;
       return h;
     }
+    if (k === "urun" && s.iade) return `<span class="rozet kirmizi">İade</span> ${kacis(v)}`;
     if (k === "adet") return Number(v).toLocaleString("tr-TR");
-    return String(v ?? "").replace(/</g,"&lt;");
+    if (k === "tarih" || (k === "ad" && gorunum === "gun")) return gunAdi(v);
+    return kacis(v);
   };
-  const t = topla(satirlar);
-  $("tablo").innerHTML =
-    `<thead><tr>${kolonlar.map(([k,b]) => `<th data-k="${k}">${b}</th>`).join("")}</tr></thead>` +
-    `<tbody>${veri.map(s => `<tr>${kolonlar.map(([k]) => `<td class="${k==="urun"||k==="ad"?"urun":""}" title="${k==="urun"||k==="ad"?String(s[k]).replace(/"/g,"&quot;"):""}">${fmt(s,k)}</td>`).join("")}</tr>`).join("")}</tbody>` +
-    `<tfoot><tr><th>Toplam</th><th>${t.siparis.size} sipariş</th><th></th><th></th><th>${t.adet}</th>${para.map(k => `<th>${tl(t[k])}</th>`).join("")}<th>${t.marj.toFixed(1)}</th></tr></tfoot>`;
+  const t = topla(kaynak);
+  const toplamHucre = k => k === "marj" ? yuzde(t.marj) : para.includes(k) ? tl(t[k]) : k === "adet" ? t.adet : k === "siparis_sayisi" ? t.siparis_sayisi : "";
+  $("tablo").innerHTML = !veri.length ? `<tr><td class="bos-durum">Kayıt yok.</td></tr>` :
+    `<thead><tr>${kolonlar.map(([k,b]) => `<th data-k="${k}" class="${solKol.includes(k)?"sol":""}">${b}${siralama && siralama[0]===k ? (siralama[1]>0?" ▲":" ▼") : ""}</th>`).join("")}</tr></thead>` +
+    `<tbody>${veri.slice(0, 2000).map(s => `<tr>${kolonlar.map(([k]) => `<td class="${solKol.includes(k)?"sol":""} ${k==="urun"||k==="ad"?"urun":""}" ${k==="urun"||k==="ad"?`title="${kacis(s[k])}"`:""}>${fmt(s,k)}</td>`).join("")}</tr>`).join("")}</tbody>` +
+    `<tfoot><tr>${kolonlar.map(([k], i) => `<th class="${i===0?"sol":""}">${i===0 ? "Toplam" : (gorunum==="siparis" && k==="kaynak" ? t.siparis_sayisi+" sipariş" : toplamHucre(k))}</th>`).join("")}</tr></tfoot>`;
   document.querySelectorAll("#tablo thead th").forEach(th => th.onclick = () => {
-    const k = th.dataset.k; if (k.startsWith("_b")) return;
-    siralama = siralama && siralama[0] === k ? [k, -siralama[1]] : [k, -1];
-    tabloCiz();
+    const k = th.dataset.k; siralama = siralama && siralama[0] === k ? [k, -siralama[1]] : [k, -1]; tabloCiz();
   });
 }
-
-function csv() {
-  const k = ["tarih","kaynak","siparis_no","urun","kod","adet","satis_kdv_dahil","satis_kdv_haric","kdv","maliyet","komisyon","kargo","kar","marj"];
-  const sat = [k.join(";"), ...satirlar.map(s => k.map(x => {
-    const v = s[x]; return typeof v === "number" ? String(v).replace(".", ",") : `"${String(v ?? "").replace(/"/g,'""')}"`;
-  }).join(";"))];
+document.querySelectorAll("#gorunumler button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("#gorunumler button").forEach(x => x.classList.toggle("aktif", x === b));
+  gorunum = b.dataset.gorunum; siralama = null; tabloCiz();
+});
+$("s_ara").oninput = tabloCiz;
+$("csvBtn").onclick = () => {
+  const k = ["tarih","kaynak","siparis_no","durum","urun","kod","adet","satis_kdv_dahil","satis_kdv_haric","kdv","maliyet","komisyon","kargo","hizmet","stopaj","kar","marj"];
+  const sat = [k.join(";"), ...satislar().map(s => k.map(x => { const v = s[x]; return typeof v === "number" ? String(v).replace(".", ",") : `"${String(v ?? "").replace(/"/g,'""')}"`; }).join(";"))];
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["\ufeff" + sat.join("\n")], {type:"text/csv;charset=utf-8"}));
-  a.download = `karlilik_${$("bas").value}_${$("bit").value}.csv`;
-  a.click();
+  a.download = `karlilik_${$("bas").value}_${$("bit").value}.csv`; a.click();
+};
+
+// ================= Uyarılar =================
+function uyariVerisi() {
+  const kritik = AYAR.kritik_marj ?? 10, hedef = AYAR.hedef_marj ?? 20;
+  const siparis = satislar().filter(s => !s.iade && s.marj < kritik).sort((a,b) => a.marj - b.marj);
+  const urun = URUNLER.filter(u => u.maliyet != null && u.satis_fiyati).map(u => {
+    const p = urunParam(u), r = karHesapla({...p, fiyat: u.satis_fiyati});
+    return {u, r, oneri: hedefFiyat({...p, hedef})};
+  }).filter(x => x.r.marj < hedef).sort((a,b) => a.r.marj - b.r.marj);
+  const maliyetsiz = grupla(satislar().filter(s => s.maliyet_kaynagi === "yok"), s => s.urun);
+  return {kritik, hedef, siparis, urun, maliyetsiz};
+}
+function uyariSay() {
+  const u = uyariVerisi(), n = u.siparis.length + u.urun.filter(x => x.r.marj < u.kritik).length + u.maliyetsiz.length;
+  $("uyariSayac").hidden = !n; $("uyariSayac").textContent = n;
+}
+function uyariCiz() {
+  const u = uyariVerisi();
+  $("uyariAcik").textContent = `Marjı %${u.kritik} kritik eşiğinin altında kalan ${u.siparis.length} sipariş satırı. Eşiği Ayarlar'dan değiştirebilirsin.`;
+  $("uyariSiparis").innerHTML = !u.siparis.length ? `<tr><td class="bos-durum">Kritik marjın altında sipariş yok 👍</td></tr>` :
+    `<thead><tr><th class="sol">Tarih</th><th class="sol">Kanal</th><th class="sol">Sipariş</th><th class="sol">Ürün</th><th>Satış</th><th>Maliyet</th><th>Komisyon</th><th>Kâr</th><th>Marj</th><th class="sol">Olası neden</th></tr></thead><tbody>${u.siparis.map(s => {
+      const neden = [];
+      if (s.maliyet_kaynagi === "yok") neden.push("maliyet girilmemiş");
+      if (s.satis_kdv_dahil && s.komisyon / s.satis_kdv_dahil > 0.25) neden.push("komisyon yüksek");
+      if (s.kargo && s.satis_kdv_dahil && s.kargo / s.satis_kdv_dahil > 0.2) neden.push("kargo cironun %20'sinden fazla");
+      if (s.satis_kdv_haric && s.maliyet / s.satis_kdv_haric > 0.7) neden.push("satış fiyatı maliyete çok yakın");
+      return `<tr><td class="sol">${gunAdi(s.tarih)}</td><td class="sol">${kacis(s.kaynak)}</td><td class="sol">${kacis(s.siparis_no)}</td><td class="sol urun" title="${kacis(s.urun)}">${kacis(s.urun)}</td>
+      <td>${tl(s.satis_kdv_dahil)}</td><td>${tl(s.maliyet)}</td><td>${tl(s.komisyon)}</td><td class="${s.kar<0?"neg":""}">${tl(s.kar)}</td>
+      <td><span class="rozet ${s.marj<0?"kirmizi":"sari"}">${s.marj<0?"Zarar ":""}${yuzde(s.marj)}</span></td><td class="sol not" style="white-space:normal;min-width:200px">${neden.join(", ") || "—"}</td></tr>`;
+    }).join("")}</tbody>`;
+  $("uyariUrun").innerHTML = !u.urun.length ? `<tr><td class="bos-durum">${URUNLER.some(x => x.satis_fiyati && x.maliyet != null) ? "Tüm ürünler hedef marjın üstünde 👍" : "Ürünlerin satış fiyatı ve maliyeti girilince burada kontrol edilir."}</td></tr>` :
+    `<thead><tr><th class="sol">Ürün</th><th class="sol">Kanal</th><th>Maliyet</th><th>Satış fiyatı</th><th>Kâr</th><th>Marj</th><th>%${u.hedef} için önerilen fiyat</th><th>Fark</th></tr></thead><tbody>${u.urun.map(({u: x, r, oneri}) => `
+      <tr><td class="sol urun" title="${kacis(x.ad)}">${kacis(x.ad || x.kod)}</td><td class="sol">${kacis(x.kaynak)}</td><td>${tl(x.maliyet)}</td><td>${tl(x.satis_fiyati)}</td>
+      <td class="${r.kar<0?"neg":""}">${tl(r.kar)}</td><td><span class="rozet ${r.marj<0?"kirmizi":r.marj<u.kritik?"sari":""}">${yuzde(r.marj)}</span></td>
+      <td><b>${isFinite(oneri) ? tl(oneri) : "Mümkün değil"}</b></td><td>${isFinite(oneri) ? "+" + tl(oneri - x.satis_fiyati) : "—"}</td></tr>`).join("")}</tbody>`;
+  $("uyariMaliyet").innerHTML = !u.maliyetsiz.length ? `<p class="not">Satılan tüm ürünlerin maliyeti girilmiş 👍</p>` :
+    `<table><thead><tr><th class="sol">Ürün</th><th>Adet</th><th>Ciro</th></tr></thead><tbody>${u.maliyetsiz.sort((a,b)=>b.satis_kdv_dahil-a.satis_kdv_dahil).map(x => `<tr><td class="sol urun">${kacis(x.ad)}</td><td>${x.adet}</td><td>${tl(x.satis_kdv_dahil)}</td></tr>`).join("")}</tbody></table>
+     <p style="margin-top:10px"><button class="ikincil kucuk" onclick="sayfaAc('urunler');$('u_filtre').value='bos';setTimeout(urunCiz,300)">Maliyetleri gir →</button></p>`;
 }
 
-document.querySelectorAll("[data-gun],[data-ay]").forEach(b => b.onclick = () => { aralikAyarla(+b.dataset.gun || 0, b.dataset.ay); hesapla(); });
-document.querySelectorAll(".sekmeler button").forEach(b => b.onclick = () => {
-  document.querySelectorAll(".sekmeler button").forEach(x => x.classList.remove("aktif"));
-  b.classList.add("aktif"); gorunum = b.dataset.gorunum; siralama = null; tabloCiz();
-});
-ALANLAR.forEach(k => $(k).onchange = ayarKaydet);
+// ================= Giderler =================
+function giderCiz() {
+  const g = VERI?.giderler || [];
+  const top = g.reduce((a, x) => a + x.tutar, 0);
+  $("giderListe").innerHTML = !g.length ? `<p class="bos-durum">Bu dönemde gider girilmemiş.</p>` :
+    `<table><thead><tr><th class="sol">Tarih</th><th class="sol">Kategori</th><th class="sol">Kanal</th><th class="sol">Açıklama</th><th>Tutar</th><th></th></tr></thead><tbody>${g.map(x => `
+      <tr><td class="sol">${gunAdi(x.tarih)}</td><td class="sol">${kacis(x.kategori)}</td><td class="sol">${kacis(x.kanal)}</td><td class="sol">${kacis(x.aciklama)}</td><td>${tl(x.tutar)}</td>
+      <td><button class="sil" data-id="${x.id}" title="Sil">✕</button></td></tr>`).join("")}</tbody>
+      <tfoot><tr><th class="sol" colspan="4">Toplam</th><th>${tl(top)}</th><th></th></tr></tfoot></table>`;
+  document.querySelectorAll("#giderListe .sil").forEach(b => b.onclick = async () => {
+    if (!confirm("Bu gider silinsin mi?")) return;
+    try { await api("/api/giderler/" + b.dataset.id, {method:"DELETE"}); VERI.giderler = VERI.giderler.filter(x => x.id != b.dataset.id); giderCiz(); ozetCiz(); }
+    catch (e) { alert("Silinemedi: " + e.message); }
+  });
+}
+$("g_ekle").onclick = async () => {
+  const tutar = sayi($("g_tutar").value);
+  if (!tutar || !$("g_tarih").value) { alert("Tarih ve tutar gir."); return; }
+  try {
+    const g = await api("/api/giderler", {method:"POST", body: JSON.stringify({tarih:$("g_tarih").value, kategori:$("g_kategori").value, kanal:$("g_kanal").value, aciklama:$("g_aciklama").value, tutar})});
+    if (VERI && g.tarih >= $("bas").value && g.tarih <= $("bit").value) { VERI.giderler.unshift(g); ozetCiz(); }
+    else alert("Gider kaydedildi. Tarihi seçili dönemin dışında olduğu için listede görünmüyor.");
+    $("g_tutar").value = ""; $("g_aciklama").value = ""; giderCiz();
+  } catch (e) { alert("Eklenemedi: " + e.message); }
+};
+
+// ================= Hakediş =================
+async function hakedisYukle() {
+  if (!$("k_trendyol").checked) { $("hk_bos").hidden = false; $("hk_bos").textContent = "Hakediş kontrolü yalnızca Trendyol için çalışır."; $("hakedisTablo").innerHTML = ""; return; }
+  $("hk_yukle").disabled = true; $("hk_yukle").textContent = "Kontrol ediliyor…"; $("hk_bos").hidden = false; $("hk_bos").textContent = "Trendyol hakediş kayıtları çekiliyor…";
+  try { HAKEDIS = await api(`/api/hakedis?baslangic=${$("bas").value}&bitis=${$("bit").value}`); hakedisCiz(); }
+  catch (e) { $("hk_bos").textContent = "Hata: " + e.message; $("hakedisTablo").innerHTML = ""; }
+  finally { $("hk_yukle").disabled = false; $("hk_yukle").textContent = "Kontrol et"; }
+}
+function hakedisCiz() {
+  const tum = HAKEDIS?.satirlar || [];
+  const sorunlu = tum.filter(x => x.sorunlar.length), odenmedi = tum.filter(x => !x.odendi && x.durum !== "Returned");
+  const bekleyen = odenmedi.reduce((a, x) => a + (x.hakedis || 0), 0);
+  $("hakedisSayac").hidden = !sorunlu.length; $("hakedisSayac").textContent = sorunlu.length;
+  $("hakedisKpi").innerHTML = `
+    <div class="kart"><div class="etiket">Kontrol edilen satır</div><div class="deger">${tum.length}</div></div>
+    <div class="kart"><div class="etiket">Sorunlu satır</div><div class="deger ${sorunlu.length?"neg":""}">${sorunlu.length}</div></div>
+    <div class="kart"><div class="etiket">Henüz ödenmemiş</div><div class="deger">${odenmedi.length}</div><div class="alt-bilgi">Kaydı oluşanların hakedişi: ${tl(bekleyen)}</div></div>
+    <div class="kart"><div class="etiket">Hakediş kaydı olmayan</div><div class="deger">${tum.filter(x => x.hakedis === null).length}</div><div class="alt-bilgi">Yeni siparişlerde normal</div></div>`;
+  const f = $("hk_filtre").value;
+  const liste = f === "sorunlu" ? sorunlu : f === "odenmedi" ? odenmedi : tum;
+  $("hk_bos").hidden = !!liste.length;
+  $("hk_bos").textContent = f === "sorunlu" ? "Sorunlu satır yok 👍" : "Kayıt yok.";
+  $("hakedisTablo").innerHTML = !liste.length ? "" :
+    `<thead><tr><th class="sol">Tarih</th><th class="sol">Sipariş</th><th class="sol">Durum</th><th class="sol">Ürün</th><th>Sipariş tutarı</th><th>Hakediş satışı</th><th>Komisyon</th><th>Oran</th><th>Hakediş</th><th class="sol">Ödeme</th><th class="sol">Sorun</th></tr></thead><tbody>${liste.map(x => `
+      <tr><td class="sol">${gunAdi(x.tarih)}</td><td class="sol">${kacis(x.siparis_no)}</td><td class="sol"><span class="rozet ${x.durum==="Returned"?"kirmizi":""}">${kacis(x.durum)}</span></td>
+      <td class="sol urun" title="${kacis(x.urun)}">${kacis(x.urun)}</td><td>${tl(x.beklenen_satis)}</td>
+      <td>${x.hakedis_satis === null ? "—" : tl(x.hakedis_satis)}</td><td>${x.komisyon === null ? "—" : tl(x.komisyon)}</td>
+      <td>${x.komisyon_orani === null ? "—" : yuzde(x.komisyon_orani)}</td><td>${x.hakedis === null ? "—" : tl(x.hakedis)}</td>
+      <td class="sol">${x.odendi ? `<span class="rozet yesil">Ödendi ${gunAdi(x.odeme_tarihi)}</span>` : x.odeme_tarihi ? `<span class="rozet">Vade ${gunAdi(x.odeme_tarihi)}</span>` : `<span class="not">—</span>`}</td>
+      <td class="sol">${x.sorunlar.map(s => `<div class="rozet kirmizi" style="white-space:normal;margin:1px 0">${kacis(s)}</div>`).join("") || `<span class="not">—</span>`}</td></tr>`).join("")}</tbody>`;
+}
+$("hk_yukle").onclick = hakedisYukle;
+$("hk_filtre").onchange = hakedisCiz;
+
+// ================= Ürünler =================
+function hizliVarsayilan(kanalDegisti) {
+  const v = kanalVarsayilan($("h_kanal").value);
+  if (kanalDegisti || $("h_kom").value === "") $("h_kom").value = v.kom;
+  if (kanalDegisti || $("h_kargo").value === "") $("h_kargo").value = v.kargo;
+  if (kanalDegisti || $("h_hizmet").value === "") $("h_hizmet").value = v.hizmet;
+  if ($("h_kdv").value === "") $("h_kdv").value = AYAR.satis_kdv_orani;
+  if ($("h_hedef").value === "") $("h_hedef").value = AYAR.hedef_marj;
+  hizliHesapla();
+}
+function hizliHesapla() {
+  const v = kanalVarsayilan($("h_kanal").value);
+  const p = {fiyat: sayi($("h_fiyat").value) || 0, maliyet: sayi($("h_maliyet").value) || 0, kom: sayi($("h_kom").value) || 0,
+             kargo: sayi($("h_kargo").value) || 0, hizmet: sayi($("h_hizmet").value) || 0, kdv: sayi($("h_kdv").value) || 0,
+             hedef: sayi($("h_hedef").value) || 0, stopaj: v.stopaj};
+  const r = karHesapla(p), hf = hedefFiyat(p), basaBas = hedefFiyat({...p, hedef: 0});
+  $("h_sonuc").innerHTML = `
+    <div><div class="etiket">KDV hariç satış</div><b>${tl(r.net)}</b></div>
+    <div><div class="etiket">KDV</div><b>${tl(r.kdvTutar)}</b></div>
+    <div><div class="etiket">Komisyon</div><b>${tl(r.komTutar)}</b></div>
+    ${p.stopaj ? `<div><div class="etiket">Stopaj</div><b>${tl(r.stopajTutar)}</b></div>` : ""}
+    <div><div class="etiket">Net kâr</div><b class="${r.kar<0?"neg":"poz"}" style="font-size:18px">${tl(r.kar)}</b></div>
+    <div><div class="etiket">Kâr marjı</div><b>${yuzde(r.marj)}</b></div>
+    <div><div class="etiket">Başa baş fiyat</div><b>${isFinite(basaBas) ? tl(basaBas) : "—"}</b></div>
+    <div><div class="etiket">%${p.hedef} marj için fiyat</div><b>${isFinite(hf) ? tl(hf) : "Mümkün değil"}</b></div>`;
+}
+["h_fiyat","h_maliyet","h_kom","h_kargo","h_hizmet","h_kdv","h_hedef"].forEach(id => $(id).oninput = hizliHesapla);
+$("h_kanal").onchange = () => hizliVarsayilan(true);
+$("h_urun").onchange = () => {
+  const u = URUNLER.find(x => x.kod === $("h_urun").value); if (!u) return;
+  if (u.kaynak) $("h_kanal").value = u.kaynak === "monereal.com" ? "monereal.com" : "Trendyol";
+  const p = urunParam(u);
+  $("h_maliyet").value = p.maliyet; $("h_kom").value = p.kom; $("h_kargo").value = p.kargo; $("h_hizmet").value = p.hizmet;
+  if (u.satis_fiyati) $("h_fiyat").value = u.satis_fiyati;
+  hizliHesapla();
+};
+async function urunleriYukle() {
+  try { URUNLER = await api("/api/urunler"); DEGISEN.clear(); degisiklikDurumu(); urunCiz(); urunSecenekleri(); }
+  catch (e) { mesaj("genelMesaj", "Ürünler yüklenemedi: " + e.message, "hata"); }
+}
+function urunSecenekleri() {
+  $("h_urun").innerHTML = `<option value="">— elle gir —</option>` + URUNLER.map(u => `<option value="${kacis(u.kod)}">${kacis(u.ad || u.kod)}</option>`).join("");
+}
+const urunGuncel = u => ({...u, ...(DEGISEN.get(u.kod) || {})});
+function urunCiz() {
+  const ara = $("u_ara").value.toLocaleLowerCase("tr"), filtre = $("u_filtre").value;
+  const satirVeri = URUNLER.map(urunGuncel).filter(u => !ara || (u.ad + " " + u.kod).toLocaleLowerCase("tr").includes(ara)).map(u => {
+    const p = urunParam(u);
+    const r = u.satis_fiyati ? karHesapla({...p, fiyat: u.satis_fiyati}) : null;
+    return {u, p, r, hf: u.maliyet != null ? hedefFiyat({...p, hedef: AYAR.hedef_marj}) : NaN};
+  }).filter(x => !filtre || (filtre === "bos" ? x.u.maliyet == null : filtre === "zarar" ? x.r && x.r.kar < 0 : x.r && x.r.marj < AYAR.kritik_marj));
+  $("u_bos").hidden = URUNLER.length > 0;
+  const d = (kod, alan) => DEGISEN.get(kod)?.[alan] !== undefined ? "degisti" : "";
+  $("urunTablo").innerHTML = !URUNLER.length ? "" : `<thead><tr>
+      <th class="sol">Ürün</th><th class="sol">Kanal</th><th>Maliyet</th><th>Satış fiyatı</th><th>Komisyon %</th>
+      <th>Komisyon</th><th>Kargo + hizmet</th><th>KDV</th><th>Net kâr</th><th>Marj</th><th>%${AYAR.hedef_marj} marj fiyatı</th><th></th></tr></thead>
+    <tbody>${satirVeri.map(({u, p, r, hf}) => `
+      <tr data-kod="${kacis(u.kod)}" class="${u.maliyet == null ? "bos" : ""}">
+        <td class="sol urun" title="${kacis(u.ad)} (${kacis(u.kod)})">${kacis(u.ad || "(adsız)")}<br><small class="not">${kacis(u.kod)}</small></td>
+        <td class="sol"><span class="rozet">${kacis(u.kaynak || "—")}</span></td>
+        <td><input type="number" step="0.01" data-alan="maliyet" value="${u.maliyet ?? ""}" placeholder="—" class="${d(u.kod,"maliyet")}"></td>
+        <td><input type="number" step="0.01" data-alan="satis_fiyati" value="${u.satis_fiyati ?? ""}" placeholder="—" class="${d(u.kod,"satis_fiyati")}"></td>
+        <td><input type="number" step="0.1" data-alan="komisyon_orani" value="${u.komisyon_orani ?? ""}" placeholder="${p.kom}" class="${d(u.kod,"komisyon_orani")}" style="width:70px"></td>
+        <td>${r ? tl(r.komTutar) : "—"}</td><td>${tl(p.kargo + p.hizmet)}</td><td>${r ? tl(r.kdvTutar) : "—"}</td>
+        <td>${r ? `<b class="${r.kar<0?"neg":"poz"}">${tl(r.kar)}</b>` : "—"}</td>
+        <td>${r ? `<span class="rozet ${r.marj<0?"kirmizi":r.marj<AYAR.kritik_marj?"sari":""}">${yuzde(r.marj)}</span>` : "—"}</td>
+        <td>${isFinite(hf) ? tl(hf) : "—"}</td>
+        <td><button class="sil" title="Listeden sil">✕</button></td>
+      </tr>`).join("")}</tbody>`;
+  document.querySelectorAll("#urunTablo input").forEach(inp => inp.onchange = () => {
+    const kod = inp.closest("tr").dataset.kod, dd = DEGISEN.get(kod) || {};
+    dd[inp.dataset.alan] = sayi(inp.value); DEGISEN.set(kod, dd); urunCiz(); degisiklikDurumu();
+  });
+  document.querySelectorAll("#urunTablo .sil").forEach(b => b.onclick = async () => {
+    const kod = b.closest("tr").dataset.kod, u = URUNLER.find(x => x.kod === kod);
+    if (!confirm(`"${u.ad || kod}" listeden silinsin mi?`)) return;
+    try { await api("/api/urunler/" + encodeURIComponent(kod), {method:"DELETE"}); URUNLER = URUNLER.filter(x => x.kod !== kod); DEGISEN.delete(kod); urunCiz(); degisiklikDurumu(); }
+    catch (e) { alert("Silinemedi: " + e.message); }
+  });
+}
+function degisiklikDurumu() {
+  $("u_kaydet").disabled = !DEGISEN.size;
+  $("u_degisiklik").hidden = !DEGISEN.size; $("u_degisiklik").textContent = `${DEGISEN.size} üründe kaydedilmemiş değişiklik`;
+}
+$("u_ara").oninput = urunCiz; $("u_filtre").onchange = urunCiz;
+$("u_kaydet").onclick = async () => {
+  const liste = [...DEGISEN.keys()].map(k => urunGuncel(URUNLER.find(u => u.kod === k)));
+  $("u_kaydet").disabled = true;
+  try { await api("/api/urunler", {method:"PUT", body: JSON.stringify(liste)}); await urunleriYukle(); }
+  catch (e) { alert("Kaydedilemedi: " + e.message); $("u_kaydet").disabled = false; }
+};
+$("u_ekle").onclick = async () => {
+  const kod = prompt("Ürünün barkodu veya stok kodu:"); if (!kod) return;
+  const ad = prompt("Ürün adı:") || "";
+  const kaynak = confirm("Bu ürün Trendyol'da mı satılıyor? (İptal = monereal.com)") ? "Trendyol" : "monereal.com";
+  try { await api("/api/urunler", {method:"PUT", body: JSON.stringify([{kod: kod.trim(), ad, kaynak}])}); await urunleriYukle(); }
+  catch (e) { alert("Eklenemedi: " + e.message); }
+};
+$("u_trendyol").onclick = async () => {
+  const b = $("u_trendyol"); b.disabled = true; b.textContent = "Çekiliyor…";
+  try { const r = await api("/api/urunler/trendyol-cek", {method:"POST"}); await urunleriYukle(); alert(`${r.aktarilan} Trendyol ürünü listeye aktarıldı. Girdiğin maliyetler korunur, satış fiyatları güncellenir.`); }
+  catch (e) { alert("Trendyol ürünleri çekilemedi: " + e.message); }
+  finally { b.disabled = false; b.textContent = "Trendyol'dan ürünleri çek"; }
+};
+window.onbeforeunload = e => { if (DEGISEN.size) { e.preventDefault(); return ""; } };
+
+// ================= Ayarlar =================
+function ayarlariGoster() {
+  SAYI_AYAR.forEach(k => $(k).value = AYAR[k] ?? "");
+  ONAY_AYAR.forEach(k => $(k).checked = !!AYAR[k]);
+  $("kurallar").innerHTML = "";
+  (AYAR.kurallar || []).forEach(kuralSatiri);
+  hizliVarsayilan();
+}
+function kuralSatiri(k = {anahtar:"", maliyet:0}) {
+  const d = document.createElement("div"); d.className = "kural";
+  d.innerHTML = `<input type="text" placeholder="ör. takım" value="${kacis(k.anahtar)}"><input type="number" step="0.01" value="${k.maliyet}"><button class="sil" title="Sil">✕</button>`;
+  d.querySelector("button").onclick = () => d.remove();
+  $("kurallar").appendChild(d);
+}
 $("kuralEkle").onclick = () => kuralSatiri();
-$("hesaplaBtn").onclick = hesapla;
-$("csvBtn").onclick = csv;
-aralikAyarla(7);
-ayarlariGoster();
+$("ayarKaydet").onclick = async () => {
+  const a = {kurallar: [...document.querySelectorAll(".kural")].map(d => {
+    const [t, n] = d.querySelectorAll("input"); return {anahtar: t.value.trim(), maliyet: parseFloat(n.value) || 0};
+  }).filter(k => k.anahtar)};
+  SAYI_AYAR.forEach(k => a[k] = parseFloat($(k).value) || 0);
+  ONAY_AYAR.forEach(k => a[k] = $(k).checked);
+  try {
+    AYAR = await api("/api/ayarlar", {method:"PUT", body: JSON.stringify(a)});
+    $("ayarDurum").textContent = "Kaydedildi ✓ Rakamlar yeni ayarlarla güncelleniyor…"; hizliVarsayilan(); veriYukle();
+  } catch (e) { $("ayarDurum").textContent = "Kaydedilemedi: " + e.message; }
+  setTimeout(() => $("ayarDurum").textContent = "", 4000);
+};
+$("yedekDosya").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const r = await api("/api/yedek", {method:"POST", body: JSON.stringify(JSON.parse(await f.text()))});
+    alert(`Yedek yüklendi: ${r.urun} ürün, ${r.gider} gider.`); AYAR = await api("/api/ayarlar"); ayarlariGoster(); veriYukle();
+  } catch (err) { alert("Yedek yüklenemedi: " + err.message); }
+  e.target.value = "";
+};
+
+// ================= Başlangıç =================
+let yenidenCizZaman;
+window.addEventListener("resize", () => { clearTimeout(yenidenCizZaman); yenidenCizZaman = setTimeout(() => VERI && gunlukGrafik(satislar()), 200); });
+(async () => {
+  aralikAyarla("buay");
+  $("g_tarih").value = tarihStr(new Date());
+  try {
+    AYAR = await api("/api/ayarlar"); ayarlariGoster();
+    const d = await api("/api/durum");
+    if (!d.kalici_kayit) mesaj("genelMesaj", "Uyarı: Veritabanı bağlı değil (DATABASE_URL yok). Girdiğin maliyetler ve giderler sunucu yeniden başladığında silinir. Kurulum rehberindeki Neon adımını yap.", "hata");
+    URUNLER = await api("/api/urunler"); urunSecenekleri();
+  } catch (e) { mesaj("genelMesaj", "Ayarlar yüklenemedi: " + e.message, "hata"); }
+  const ilk = location.hash.slice(1);
+  await veriYukle();
+  if (BASLIK[ilk]) sayfaAc(ilk);
+})();
 </script>
 </body>
 </html>
