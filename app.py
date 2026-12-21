@@ -701,6 +701,105 @@ async def trendyol_katalog(_=Depends(giris_kontrol)):
     return {"aktarilan": n}
 
 
+@app.post("/api/urunler/komisyon-cek")
+async def komisyon_cek(gun: int = 90, _=Depends(giris_kontrol)):
+    """Son `gun` günün Trendyol hakediş (satış) kayıtlarından ve son 30 günün siparişlerinden
+    her barkodun en güncel komisyon oranını bulup ürünlere yazar."""
+    sid, headers = trendyol_ayar()
+    bugun = datetime.now(TZ).date()
+    oranlar: dict = {}
+
+    def ekle(barkod, oran, tarih):
+        if not barkod or oran in (None, "", 0):
+            return
+        k = str(barkod)
+        if k not in oranlar or tarih >= oranlar[k][1]:
+            oranlar[k] = (float(oran), tarih)
+
+    hata = None
+    async with httpx.AsyncClient(headers=headers, timeout=60) as c:
+        for s_, e_ in gun_araliklari(bugun - timedelta(days=gun), bugun, 15):
+            try:
+                for f in await trendyol_sayfali(c, f"{TRENDYOL_BASE}/finance/che/sellers/{sid}/settlements",
+                                                {"transactionType": "Sale", "startDate": s_, "endDate": e_}, size=1000):
+                    t = ms_tarih(f.get("transactionDate") or f.get("orderDate"))
+                    ekle(f.get("barcode"), f.get("commissionRate"), t.isoformat() if t else bugun.isoformat())
+            except HTTPException as ex:
+                hata = ex.detail
+                break
+        for s_, e_ in gun_araliklari(bugun - timedelta(days=30), bugun, 14):
+            try:
+                for p in await trendyol_sayfali(c, f"{TRENDYOL_BASE}/order/sellers/{sid}/orders",
+                                                {"startDate": s_, "endDate": e_}):
+                    t = ms_tarih(p.get("orderDate"))
+                    if yurtdisi_mi(p)[0]:
+                        continue
+                    for ln in p.get("lines", []):
+                        ekle(ln.get("barcode"), al(ln, "commission", "commissionRate"), t.isoformat() if t else bugun.isoformat())
+            except HTTPException as ex:
+                hata = hata or ex.detail
+                break
+    # Listede olmayan barkodları da ekle ki oranları kaybolmasın
+    await anyio.to_thread.run_sync(lambda: depo.urun_kaydet(
+        [{"kod": k, "kaynak": "Trendyol"} for k in oranlar], sadece_yeni=True))
+    await anyio.to_thread.run_sync(lambda: depo.son_komisyon_yaz(oranlar))
+    _onbellek.clear()
+    return {"guncellenen": len(oranlar), "gun": gun, "hata": hata}
+
+
+class KomisyonYukleme(BaseModel):
+    dosya_adi: str = ""
+    veri: str  # base64 xlsx
+
+
+@app.post("/api/urunler/komisyon-yukle")
+def komisyon_yukle(y: KomisyonYukleme, _=Depends(giris_kontrol)):
+    """Trendyol panelinden indirilen bir Excel'den barkod + komisyon oranı okur.
+    Barkod sütunu: 'barkod'/'barcode'; oran sütunu: adında 'komisyon' geçen ilk sütun (yüzde)."""
+    import io
+    import openpyxl
+    try:
+        wb = openpyxl.load_workbook(io.BytesIO(base64.b64decode(y.veri)), data_only=True, read_only=True)
+    except Exception as e:
+        raise HTTPException(400, f"Excel okunamadı: {e}")
+    bugun = datetime.now(TZ).date().isoformat()
+    oranlar, bulunan_sutun = {}, None
+    for ws in wb.worksheets:
+        rows = list(ws.iter_rows(values_only=True))
+        for i, r in enumerate(rows[:30]):
+            hdr = [kucuk(str(h or "")).strip() for h in r]
+            b = next((j for j, h in enumerate(hdr) if h in ("barkod", "barcode") or h.startswith("barkod")), None)
+            # "komisyon oranı", "güncel komisyon", "komisyon (%)" ... tutar sütunlarını ("komisyon tutarı") atla
+            k = next((j for j, h in enumerate(hdr) if "komisyon" in h and "tutar" not in h), None)
+            if b is None or k is None:
+                continue
+            bulunan_sutun = f"{ws.title}: '{r[b]}' + '{r[k]}'"
+            for row in rows[i + 1:]:
+                if b >= len(row) or k >= len(row) or not row[b]:
+                    continue
+                v = row[k]
+                if isinstance(v, str):
+                    v = v.replace("%", "").replace(",", ".").strip()
+                try:
+                    oran = float(v)
+                except (TypeError, ValueError):
+                    continue
+                if 0 < oran < 1:  # 0.19 gibi kesirli yazılmışsa
+                    oran *= 100
+                barkod = str(row[b]).strip()
+                if barkod.endswith(".0"):
+                    barkod = barkod[:-2]
+                oranlar[barkod] = (round(oran, 2), bugun)
+            break
+    if not oranlar:
+        raise HTTPException(400, "Dosyada barkod ve komisyon sütunu bulunamadı. Başlık satırında 'Barkod' ve "
+                                 "adında 'Komisyon' geçen bir sütun olmalı.")
+    depo.urun_kaydet([{"kod": k, "kaynak": "Trendyol"} for k in oranlar], sadece_yeni=True)
+    depo.son_komisyon_yaz(oranlar)
+    _onbellek.clear()
+    return {"guncellenen": len(oranlar), "sutun": bulunan_sutun}
+
+
 @app.get("/api/giderler")
 def giderler_al(baslangic: date | None = None, bitis: date | None = None, _=Depends(giris_kontrol)):
     return depo.giderler(baslangic, bitis)

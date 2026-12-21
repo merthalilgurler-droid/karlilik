@@ -1,6 +1,6 @@
 # Monereal Kârlılık Paneli: Kurulum ve Güncelleme
 
-## A. Zaten kurduysan: güncelleme (sürüm 6)
+## A. Zaten kurduysan: güncelleme (sürüm 7)
 1. GitHub'da `karlilik` deposunu aç → **Add file → Upload files**
 2. Zip'ten çıkan klasörün içindekileri sürükle: `app.py`, `depo.py`, `alis.py`, `requirements.txt`, `KURULUM.md` ve `static` klasörü
    (Aynı adlı dosyalar otomatik olarak yenisiyle değiştirilir.)
@@ -52,7 +52,7 @@ Sağ üstten tarih aralığını ve kanalları seç; tüm sayfalar bu aralığa 
   - **Alış fiyatı listesi:** Sevkiyat Excel'ini (her sayfa bir sevkiyat: tarih + Model kodu / Yaş / Miktar / Birim fiyatı) "Excel yükle" ile yükle. Her model ve yaş aralığı için en son tarihli fiyat maliyet olur. Ürün, Trendyol'daki model kodu (veya stok kodu) ve yaş bedeniyle eşleştirilir. Yeni sevkiyat ekledikçe dosyanın tamamını yeniden yükle.
   - Maliyet sırası: ürüne elle girilen maliyet › alış listesi › kelime kuralı › varsayılan.
 - **Yurt dışı siparişler:** Trendyol'un mikro ihracat olarak işaretlediği siparişler KDV'siz (%0) hesaplanır, 🌍 ülke rozetiyle gösterilir ve kanal karşılaştırmasında "Trendyol · Yurt dışı" olarak ayrı satırda çıkar. Yurt dışı kargo tutarı ve stopaj Ayarlar'dan ayarlanır.
-- **Değişken komisyon:** Her sipariş kendi oranıyla hesaplanır. Sıra: Trendyol hakediş kaydındaki gerçek kesinti › siparişte gelen komisyon oranı (o haftanın teklifi) › ürüne girilen oran › varsayılan. Ürünler sayfasında her ürüne son siparişindeki oran otomatik yazılır. "Komisyon teklifi karşılaştır" aracıyla haftalık teklifteki seçenekleri (fiyat sınırı + oran) yan yana karşılaştırabilirsin.
+- **Değişken komisyon:** Her sipariş kendi oranıyla hesaplanır. Sıra: Trendyol hakediş kaydındaki gerçek kesinti › siparişte gelen komisyon oranı (o haftanın teklifi) › ürüne girilen oran › varsayılan. Ürünler sayfasında her ürüne son siparişindeki oran otomatik yazılır. **"Komisyonları Trendyol'dan çek"** butonu son 90 günün satış kayıtlarından her ürünün güncel oranını alır; satışı olmayan ürünler için Trendyol panelinden indirdiğin barkod + komisyon listesini **"Komisyon Excel'i yükle"** ile ekleyebilirsin. "Komisyon teklifi karşılaştır" aracıyla haftalık teklifteki seçenekleri (fiyat sınırı + oran) yan yana karşılaştırabilirsin.
 - **Giderler:** Reklam, ambalaj gibi siparişe bağlı olmayan giderler. Özetteki net kârdan düşülür.
 - **Hakediş kontrolü:** Trendyol'un hakediş kayıtlarını siparişlerle karşılaştırır: satış tutarı farkı, beklenenden yüksek komisyon oranı, iade edilip komisyonu geri gelmeyen sipariş, teslim edildiği halde hakediş kaydı oluşmayan sipariş. Ödeme tarihlerini de gösterir.
 - **Ayarlar:** Komisyon, kargo, platform hizmet bedeli, iade kargosu, stopaj (%1, KDV hariç satıştan), hedef ve kritik marj, kelime kuralları, yedek.

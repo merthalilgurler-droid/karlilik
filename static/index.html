@@ -285,6 +285,9 @@
               <input type="search" id="u_ara" placeholder="Ürün ara…" style="width:180px">
               <select id="u_filtre"><option value="">Tümü</option><option value="bos">Maliyeti olmayan</option><option value="yaklasik">Alış fiyatı yaklaşık</option><option value="kritik">Kritik marjın altında</option><option value="zarar">Zarar eden</option></select>
               <button class="ikincil" id="u_trendyol">Trendyol'dan ürünleri çek</button>
+              <button class="ikincil" id="u_komisyon" title="Son 90 günün satışlarından her ürünün güncel komisyon oranını alır">Komisyonları Trendyol'dan çek</button>
+              <button class="ikincil" type="button" onclick="document.getElementById('komisyonDosya').click()" title="Trendyol panelinden indirdiğin barkod + komisyon listesi">Komisyon Excel'i yükle</button>
+              <input type="file" id="komisyonDosya" accept=".xlsx,.xlsm" hidden>
               <button class="ikincil" id="u_ekle">+ Ürün ekle</button>
             </div>
           </div>
@@ -880,7 +883,7 @@ function urunCiz() {
         <td class="sol"><span class="rozet">${kacis(u.kaynak || "—")}</span></td>
         <td title="${kacis(u.maliyet == null && u.alis_not ? "Alış listesi: " + u.alis_not : "")}"><input type="number" step="0.01" data-alan="maliyet" value="${u.maliyet ?? ""}" placeholder="${u.alis_maliyet ?? "—"}" class="${d(u.kod,"maliyet")}">${u.maliyet == null && u.alis_maliyet != null ? `<br><small class="${u.alis_tur === "tam" ? "not" : "isaret"}">${u.alis_tur === "tam" ? "alış listesi" : "⚠ yaklaşık"}</small>` : ""}</td>
         <td><input type="number" step="0.01" data-alan="satis_fiyati" value="${u.satis_fiyati ?? ""}" placeholder="—" class="${d(u.kod,"satis_fiyati")}"></td>
-        <td title="${u.son_komisyon != null ? "Son siparişteki oran: %" + u.son_komisyon + " (" + u.son_komisyon_tarih + "). Kutuya yazarsan elle girdiğin oran kullanılır." : ""}"><input type="number" step="0.1" data-alan="komisyon_orani" value="${u.komisyon_orani ?? ""}" placeholder="${p.kom}" class="${d(u.kod,"komisyon_orani")}" style="width:70px">${u.komisyon_orani == null && u.son_komisyon != null ? `<br><small class="not">son sipariş ${gunAdi(u.son_komisyon_tarih)}</small>` : ""}</td>
+        <td title="${u.son_komisyon != null ? "Trendyol'dan gelen son oran: %" + u.son_komisyon + " (" + u.son_komisyon_tarih + "). Kutuya yazarsan elle girdiğin oran kullanılır." : ""}"><input type="number" step="0.1" data-alan="komisyon_orani" value="${u.komisyon_orani ?? ""}" placeholder="${p.kom}" class="${d(u.kod,"komisyon_orani")}" style="width:70px">${u.komisyon_orani == null && u.son_komisyon != null ? `<br><small class="not">Trendyol · ${gunAdi(u.son_komisyon_tarih)}</small>` : ""}</td>
         <td>${r ? tl(r.komTutar) : "—"}</td><td>${tl(p.kargo + p.hizmet)}</td><td>${r ? tl(r.kdvTutar) : "—"}</td>
         <td>${r ? `<b class="${r.kar<0?"neg":"poz"}">${tl(r.kar)}</b>` : "—"}</td>
         <td>${r ? `<span class="rozet ${r.marj<0?"kirmizi":r.marj<AYAR.kritik_marj?"sari":""}">${yuzde(r.marj)}</span>` : "—"}</td>
@@ -921,6 +924,26 @@ $("u_trendyol").onclick = async () => {
   try { const r = await api("/api/urunler/trendyol-cek", {method:"POST"}); await urunleriYukle(); alert(`${r.aktarilan} Trendyol ürünü listeye aktarıldı. Girdiğin maliyetler korunur, satış fiyatları güncellenir.`); }
   catch (e) { alert("Trendyol ürünleri çekilemedi: " + e.message); }
   finally { b.disabled = false; b.textContent = "Trendyol'dan ürünleri çek"; }
+};
+$("u_komisyon").onclick = async () => {
+  const b = $("u_komisyon"); b.disabled = true; b.textContent = "Çekiliyor… (1-2 dk sürebilir)";
+  try {
+    const r = await api("/api/urunler/komisyon-cek", {method:"POST"}); await urunleriYukle();
+    alert(`${r.guncellenen} ürünün komisyon oranı güncellendi (son ${r.gun} günün satışlarından).` + (r.hata ? `\nUyarı: ${r.hata}` : "") +
+          `\nSatışı olmayan ürünler için Trendyol panelinden komisyon listesini indirip "Komisyon Excel'i yükle" ile ekleyebilirsin.`);
+  } catch (e) { alert("Komisyonlar çekilemedi: " + e.message); }
+  finally { b.disabled = false; b.textContent = "Komisyonları Trendyol'dan çek"; }
+};
+$("komisyonDosya").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const buf = new Uint8Array(await f.arrayBuffer()); let ikili = "";
+    for (let i = 0; i < buf.length; i += 0x8000) ikili += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    const r = await api("/api/urunler/komisyon-yukle", {method:"POST", body: JSON.stringify({dosya_adi: f.name, veri: btoa(ikili)})});
+    await urunleriYukle();
+    alert(`${r.guncellenen} ürünün komisyon oranı yüklendi.\nKullanılan sütunlar: ${r.sutun}`);
+  } catch (err) { alert("Yüklenemedi: " + err.message); }
+  e.target.value = "";
 };
 window.onbeforeunload = e => { if (DEGISEN.size) { e.preventDefault(); return ""; } };
 
